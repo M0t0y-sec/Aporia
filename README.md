@@ -20,6 +20,8 @@ $report = Get-ChildItem benchmarks/out/run-*/summary.json | Sort-Object LastWrit
 node contracts/test-contracts.mjs $report.DirectoryName
 ```
 
+在同一 PowerShell 会话运行 `go run ./cmd/aporia serve -report $report.DirectoryName`，即可在 `127.0.0.1:8080` 查询本次归档。端点、断线续读和本地容器演练见[归档 API](docs/archive-api.md)。
+
 ## 当前能力
 
 - contracts/schemas/ 定义版本化 RPC 与 Artifact schema，fixtures 由 Node 脚本校验。
@@ -29,7 +31,7 @@ node contracts/test-contracts.mjs $report.DirectoryName
 - runtime/pi-bridge/ 提供全双工 JSON-RPC 和确定性 mock backend，输出仅写 stdout 协议，诊断走 stderr。
 - internal/benchmark/ 运行 12 个固定场景、记录和回放脱敏轨迹，并校验本地合成证据的人工复核状态。
 
-`web/` 包含 React 控制台，可查看固定样例并导入本地报告。Go 控制面目前通过 CLI 提供服务，Web 的在线 HTTP/SSE 对接仍待联调。Mock usage 是按字节估算的用量。
+`web/` 包含 React 控制台，可查看固定样例并导入本地报告。Go CLI 的 `serve` 命令提供归档 HTTP/SSE 回放，健康响应标记数据来源为 `benchmark_archive`。Mock usage 是按字节估算的用量。
 
 ## 运行检查
 
