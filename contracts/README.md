@@ -2,6 +2,12 @@
 
 The schemas directory is the cross-language source of truth. Go and TypeScript implementations must validate the same fixtures before changing a field. Every line on bridge stdout is one JSON object. Diagnostics go to stderr only.
 
+## HTTP health status
+
+`GET /api/v1/health` declares its wire mode explicitly. A replay response identifies the benchmark archive and reports its run count and trace integrity. A live status document reports component states and can identify its source as `control_plane`. Both shapes use an allowlist of public fields. The live example represents a degraded service for schema testing. [Shared health contract](schemas/control-plane-api.schema.json)
+
+The console displays a valid replay response as a read-only archive. Its legacy reader also accepts the original four component fields. Invalid or mixed-mode replies select the local fixture display.
+
 ## RPC boundary
 
 - run_worker_loop starts a tool-capable Pi loop.
