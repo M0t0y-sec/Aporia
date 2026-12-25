@@ -1,0 +1,18 @@
+{
+  "schema_version": "aporia.protocol-regression.v1",
+  "require_trace_digests": true,
+  "cases": [
+    {
+      "scenario_id": "worker_no_tool",
+      "contract_sha256": "6f94510ce2ec420856352e03e0bca440d4abf6d0e5b259bae577d033d271446d",
+      "source_passed": false,
+      "observed_terminal": "completed",
+      "checkpoints": [
+        "bridge.worker_delta",
+        "bridge.terminal",
+        "bridge.usage",
+        "bridge.response"
+      ]
+    }
+  ]
+}

@@ -31,7 +31,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: aporia <record|put-artifact|inspect|bridge|benchmark|replay|serve>")
+		return errors.New("usage: aporia <record|put-artifact|inspect|bridge|benchmark|replay|trace2fixture|serve>")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -55,25 +55,9 @@ func run(args []string, stdout, stderr io.Writer) error {
 		}
 		return err
 	case "replay":
-		flags := flag.NewFlagSet("replay", flag.ContinueOnError)
-		flags.SetOutput(stderr)
-		path := flags.String("trace", "", "single-run JSONL trace")
-		if err := flags.Parse(args[1:]); err != nil {
-			return err
-		}
-		if *path == "" || flags.NArg() != 0 {
-			return errors.New("replay: provide -trace <file.jsonl>")
-		}
-		file, err := os.Open(*path)
-		if err != nil {
-			return err
-		}
-		defer file.Close()
-		result, err := benchmark.Replay(file)
-		if err != nil {
-			return err
-		}
-		return json.NewEncoder(stdout).Encode(result)
+		return replayCommand(args[1:], stdout, stderr)
+	case "trace2fixture":
+		return traceToFixtureCommand(args[1:], stdout, stderr)
 	}
 	root := os.Getenv("APORIA_HOME")
 	if root == "" {

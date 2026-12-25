@@ -48,6 +48,21 @@ func TestOfflineBenchmarkCLI(t *testing.T) {
 	if _, err = os.Stat(state); !os.IsNotExist(err) {
 		t.Fatal("offline commands opened the normal state directory")
 	}
+	t.Run("saved protocol regressions", func(t *testing.T) {
+		fixtures, err := filepath.Glob(filepath.Join("benchmarks", "regressions", "regression-*", "fixture.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		report := filepath.Dir(filepath.Dir(traces[0]))
+		for _, path := range fixtures {
+			t.Run(filepath.Base(filepath.Dir(path)), func(t *testing.T) {
+				var result bytes.Buffer
+				if err := run([]string{"replay", "-fixture", path, "-report", report}, &result, &stderr); err != nil {
+					t.Fatalf("%v: %s", err, result.Bytes())
+				}
+			})
+		}
+	})
 	t.Run("archive integrity and legacy reports", func(t *testing.T) {
 		node, err := exec.LookPath("node")
 		if err != nil {

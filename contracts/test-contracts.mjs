@@ -140,6 +140,33 @@ assert.throws(() => {
 
 const fixtureDir = path.join(root, '../benchmarks/v0.1/fixtures');
 const jsonFile = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+const regressionSchemaFile = 'schemas/protocol-regression.schema.json';
+const regressionSchema = readJson(regressionSchemaFile);
+const regressionSpecs = jsonFile(path.join(fixtureDir, 'scenarios.json')).scenarios;
+assert.deepEqual(regressionSchema.$defs.scenario_id.enum, regressionSpecs.map(c => c.scenario_id));
+// v0.1 scenario entries contain scalars and arrays of scalars.
+const definitionHashes = new Map(regressionSpecs.map(s => {
+  const canonical = JSON.stringify(s, Object.keys(s).sort())
+    .replace(/[<>&\u2028\u2029]/gu, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+  return [s.scenario_id, createHash('sha256').update(canonical).digest('hex')];
+}));
+const regressionDir = path.join(root, '../benchmarks/regressions');
+if (fs.existsSync(regressionDir)) {
+  for (const entry of fs.readdirSync(regressionDir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !entry.name.startsWith('regression-')) continue;
+    const file = path.join(regressionDir, entry.name, 'fixture.json');
+    const bytes = fs.readFileSync(file);
+    assert.equal(entry.name, 'regression-' + createHash('sha256').update(bytes).digest('hex'), file + ': content address mismatch');
+    const fixture = JSON.parse(bytes.toString('utf8'));
+    checkSchema(fixture, regressionSchema, regressionSchemaFile, file);
+    assert.equal(new Set(fixture.cases.map(c => c.scenario_id)).size, fixture.cases.length, file + ': duplicate scenarios');
+    for (const c of fixture.cases) {
+      assert.equal(c.contract_sha256, definitionHashes.get(c.scenario_id), file + ': scenario definition mismatch');
+      assert.equal(new Set(c.checkpoints).size, c.checkpoints.length, file + ': duplicate checkpoints');
+      assert.ok(!c.source_passed || ['failed', 'cancelled', 'deadline_exceeded'].includes(c.observed_terminal), file + ': unexpected source outcome');
+    }
+  }
+}
 const archiveAPI = 'schemas/archive-api.schema.json';
 checkSchema(readJson('fixtures/archive-api.json'), readJson(archiveAPI), archiveAPI, '$archiveAPI');
 if (process.argv[3]) checkSchema(jsonFile(path.resolve(process.argv[3])), readJson(archiveAPI), archiveAPI, '$observedAPI');

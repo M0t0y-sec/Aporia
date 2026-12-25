@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aporia.local/contracts/protocol-regression.schema.json",
+  "title": "Redacted, inert v0.1 protocol regression fixture",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "require_trace_digests",
+    "cases"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "aporia.protocol-regression.v1"
+    },
+    "require_trace_digests": {
+      "type": "boolean"
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": {
+        "$ref": "#/$defs/case"
+      }
+    }
+  },
+  "$defs": {
+    "scenario_id": {
+      "type": "string",
+      "enum": [
+        "structured_planner_ok",
+        "worker_no_tool",
+        "worker_tool_denied",
+        "worker_tool_artifact",
+        "deadline_pending_callback",
+        "operator_cancel",
+        "stdin_eof",
+        "malformed_frame",
+        "cross_run_frame",
+        "idempotent_replay",
+        "event_conflict",
+        "artifact_orphan_cleanup"
+      ]
+    },
+    "terminal": {
+      "type": "string",
+      "enum": [
+        "none",
+        "completed",
+        "failed",
+        "cancelled",
+        "deadline_exceeded"
+      ]
+    },
+    "case": {
+      "type": "object",
+      "description": "The observed checkpoints are diagnostic. The installed scenario definition supplies the expected behavior.",
+      "if": {"properties": {"source_passed": {"const": true}}},
+      "then": {"properties": {"observed_terminal": {"enum": ["failed", "cancelled", "deadline_exceeded"]}}},
+      "additionalProperties": false,
+      "required": [
+        "scenario_id",
+        "contract_sha256",
+        "source_passed",
+        "observed_terminal",
+        "checkpoints"
+      ],
+      "properties": {
+        "scenario_id": {
+          "$ref": "#/$defs/scenario_id"
+        },
+        "contract_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "source_passed": {
+          "type": "boolean"
+        },
+        "observed_terminal": {
+          "$ref": "#/$defs/terminal"
+        },
+        "checkpoints": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 14,
+          "items": {
+            "type": "string",
+            "enum": [
+              "bridge.worker_delta",
+              "bridge.tool_call_started",
+              "bridge.tool_call_denied",
+              "bridge.tool_result",
+              "bridge.usage",
+              "bridge.terminal",
+              "bridge.response",
+              "bridge.error_response",
+              "state_transition",
+              "artifact.linked",
+              "gate.proposed",
+              "gate.artifact_checked",
+              "gate.retest_pending",
+              "gate.needs_human"
+            ]
+          }
+        }
+      }
+    },
+    "verdict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scenario_id",
+        "source_terminal",
+        "candidate_terminal",
+        "checkpoints_changed",
+        "passed"
+      ],
+      "properties": {
+        "scenario_id": {
+          "$ref": "#/$defs/scenario_id"
+        },
+        "source_terminal": {
+          "$ref": "#/$defs/terminal"
+        },
+        "candidate_terminal": {
+          "$ref": "#/$defs/terminal"
+        },
+        "checkpoints_changed": {
+          "type": "boolean"
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "reason": {
+          "enum": [
+            "recorded_contract_failed",
+            "benchmark_assertion_failed"
+          ]
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 256
+        }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "passed",
+        "cases"
+      ],
+      "properties": {
+        "passed": {
+          "type": "boolean"
+        },
+        "cases": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "$ref": "#/$defs/verdict"
+          }
+        }
+      }
+    }
+  }
+}

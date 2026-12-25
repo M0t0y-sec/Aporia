@@ -69,6 +69,10 @@ func LoadArchive(dir string) (*Archive, error) {
 	if err != nil {
 		return nil, err
 	}
+	return loadArchive(dir, specs)
+}
+
+func loadArchive(dir string, specs []scenario) (*Archive, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err

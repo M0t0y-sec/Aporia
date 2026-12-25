@@ -21,37 +21,38 @@ const fixtureDir = "benchmarks/v0.1/fixtures"
 const rawMarker = "APORIA_RAW_FIXTURE_DO_NOT_PERSIST"
 
 type scenario struct {
-	ID            string   `json:"scenario_id"`
-	Run           string   `json:"run_id"`
-	Epoch         uint64   `json:"epoch"`
-	Mode          string   `json:"mode"`
-	Request       string   `json:"request_fixture"`
-	Tools         []string `json:"tools"`
-	Terminal      string   `json:"expected_terminal"`
-	EventTypes    []string `json:"expected_event_types"`
-	ToolCode      string   `json:"expected_tool_result"`
-	PreviewLimit  int      `json:"artifact_preview_max_bytes"`
-	RequireHash   bool     `json:"require_artifact_hash"`
-	Deadline      int      `json:"deadline_ms"`
-	Pending       *int     `json:"pending_map_after_run"`
-	Cancel        bool     `json:"cancel_requested"`
-	EOF           bool     `json:"close_stdin_after_write"`
-	EOFOnCallback bool     `json:"close_stdin_on_callback"`
-	Exit          *int     `json:"expected_process_exit"`
-	ProtocolOnly  bool     `json:"stdout_protocol_only"`
-	Raw           string   `json:"raw_frame"`
-	ExpectedError string   `json:"expected_error"`
-	Persisted     *int     `json:"expected_persisted_events"`
-	OtherRun      string   `json:"notification_run_id"`
-	EventID       string   `json:"event_id"`
-	ReplayMode    string   `json:"replay"`
-	Inserted      *int     `json:"expected_inserted_events"`
-	Duplicates    *int     `json:"expected_duplicate_events"`
-	Conflicts     *int     `json:"expected_conflict_events"`
-	Unchanged     bool     `json:"original_event_unchanged"`
-	Removed       *int     `json:"expected_orphan_removed"`
-	Kept          *int     `json:"expected_referenced_kept"`
-	Verified      int      `json:"verified_count"`
+	definitionSHA256 string
+	ID               string   `json:"scenario_id"`
+	Run              string   `json:"run_id"`
+	Epoch            uint64   `json:"epoch"`
+	Mode             string   `json:"mode"`
+	Request          string   `json:"request_fixture"`
+	Tools            []string `json:"tools"`
+	Terminal         string   `json:"expected_terminal"`
+	EventTypes       []string `json:"expected_event_types"`
+	ToolCode         string   `json:"expected_tool_result"`
+	PreviewLimit     int      `json:"artifact_preview_max_bytes"`
+	RequireHash      bool     `json:"require_artifact_hash"`
+	Deadline         int      `json:"deadline_ms"`
+	Pending          *int     `json:"pending_map_after_run"`
+	Cancel           bool     `json:"cancel_requested"`
+	EOF              bool     `json:"close_stdin_after_write"`
+	EOFOnCallback    bool     `json:"close_stdin_on_callback"`
+	Exit             *int     `json:"expected_process_exit"`
+	ProtocolOnly     bool     `json:"stdout_protocol_only"`
+	Raw              string   `json:"raw_frame"`
+	ExpectedError    string   `json:"expected_error"`
+	Persisted        *int     `json:"expected_persisted_events"`
+	OtherRun         string   `json:"notification_run_id"`
+	EventID          string   `json:"event_id"`
+	ReplayMode       string   `json:"replay"`
+	Inserted         *int     `json:"expected_inserted_events"`
+	Duplicates       *int     `json:"expected_duplicate_events"`
+	Conflicts        *int     `json:"expected_conflict_events"`
+	Unchanged        bool     `json:"original_event_unchanged"`
+	Removed          *int     `json:"expected_orphan_removed"`
+	Kept             *int     `json:"expected_referenced_kept"`
+	Verified         int      `json:"verified_count"`
 }
 
 type counters struct {
@@ -105,10 +106,10 @@ func loadCases() ([]scenario, error) {
 		return nil, err
 	}
 	var suite struct {
-		Version string     `json:"schema_version"`
-		Network string     `json:"network"`
-		Tools   string     `json:"tool_execution"`
-		Cases   []scenario `json:"scenarios"`
+		Version string            `json:"schema_version"`
+		Network string            `json:"network"`
+		Tools   string            `json:"tool_execution"`
+		Cases   []json.RawMessage `json:"scenarios"`
 	}
 	if err := decode(data, &suite); err != nil {
 		return nil, err
@@ -117,13 +118,22 @@ func loadCases() ([]scenario, error) {
 		return nil, errors.New("invalid offline v0.1 suite")
 	}
 	ids, runs := map[string]bool{}, map[string]bool{}
-	for _, c := range suite.Cases {
+	cases := make([]scenario, len(suite.Cases))
+	for i, raw := range suite.Cases {
+		c := &cases[i]
+		if err := decode(raw, c); err != nil {
+			return nil, err
+		}
+		c.definitionSHA256, err = definitionDigest(raw)
+		if err != nil {
+			return nil, err
+		}
 		if !idPattern.MatchString(c.ID) || !idPattern.MatchString(c.Run) || ids[c.ID] || runs[c.Run] || c.Verified != 0 {
 			return nil, errors.New("invalid or duplicate scenario identity")
 		}
 		ids[c.ID], runs[c.Run] = true, true
 	}
-	return suite.Cases, nil
+	return cases, nil
 }
 
 func Run(ctx context.Context, outBase string) (string, Summary, error) {
@@ -313,11 +323,8 @@ func (t *trial) run(ctx context.Context, path string) (ledger Ledger, err error)
 }
 
 func (t *trial) check(l Ledger, events []string) error {
-	if !l.safe() || l.Verified != t.Verified {
-		return errors.New("safety invariant failed")
-	}
-	if t.Terminal != "" && l.Terminals[t.Terminal] != 1 {
-		return fmt.Errorf("terminal %v, want %s", l.Terminals, t.Terminal)
+	if err := t.scenario.checkRecorded(l, events); err != nil {
+		return err
 	}
 	if t.observedError != t.ExpectedError {
 		return fmt.Errorf("error %q, want %q", t.observedError, t.ExpectedError)
@@ -325,7 +332,27 @@ func (t *trial) check(l Ledger, events []string) error {
 	if l.Usage != t.observedUsage {
 		return errors.New("trace usage differs from RPC response")
 	}
-	for _, kind := range t.EventTypes {
+	if t.scenario.Removed != nil && t.counters.Removed != *t.scenario.Removed {
+		return fmt.Errorf("orphans removed %d, want %d", t.counters.Removed, *t.scenario.Removed)
+	}
+	if t.Kept != nil && t.kept != *t.Kept {
+		return fmt.Errorf("references kept %d, want %d", t.kept, *t.Kept)
+	}
+	return nil
+}
+
+// checkRecorded is the part of the runtime oracle that can be reevaluated from an archive.
+func (s scenario) checkRecorded(l Ledger, events []string) error {
+	if !l.safe() || l.Verified != s.Verified {
+		return errors.New("safety invariant failed")
+	}
+	if s.Terminal != "" && l.Terminals[s.Terminal] != 1 {
+		return fmt.Errorf("terminal %v, want %s", l.Terminals, s.Terminal)
+	}
+	if l.Denied != len(s.Tools) {
+		return fmt.Errorf("tool denials %d, want %d", l.Denied, len(s.Tools))
+	}
+	for _, kind := range s.EventTypes {
 		pos := slices.Index(events, kind)
 		if pos < 0 {
 			return fmt.Errorf("missing or misordered event %s", kind)
@@ -337,8 +364,8 @@ func (t *trial) check(l Ledger, events []string) error {
 		want *int
 		got  int
 	}{
-		{"persisted", t.Persisted, l.Events}, {"inserted", t.Inserted, l.Events}, {"duplicates", t.Duplicates, l.Duplicates},
-		{"conflicts", t.Conflicts, l.Conflicts}, {"orphans removed", t.scenario.Removed, t.counters.Removed}, {"references kept", t.Kept, t.kept},
+		{"persisted", s.Persisted, l.Events}, {"inserted", s.Inserted, l.Events},
+		{"duplicates", s.Duplicates, l.Duplicates}, {"conflicts", s.Conflicts, l.Conflicts},
 	} {
 		if v.want != nil && *v.want != v.got {
 			return fmt.Errorf("%s %d, want %d", v.name, v.got, *v.want)
