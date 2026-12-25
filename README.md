@@ -22,6 +22,8 @@ node contracts/test-contracts.mjs $report.DirectoryName
 
 在同一 PowerShell 会话运行 `go run ./cmd/aporia serve -report $report.DirectoryName`，即可在 `127.0.0.1:8080` 查询本次归档。端点、断线续读和本地容器演练见[归档 API](docs/archive-api.md)。
 
+运行 `go run ./cmd/aporia trace2fixture -report $report.DirectoryName` 可将断言失败的合成场景保存到 `benchmarks/regressions/`。命令输出用例路径，`go test -count=1 ./cmd/aporia` 会用新生成的归档复核这些用例。[导出与复核方法](benchmarks/v0.1/README.md#把失败场景保存为回归用例)
+
 ## 当前能力
 
 - contracts/schemas/ 定义版本化 RPC 与 Artifact schema，fixtures 由 Node 脚本校验。

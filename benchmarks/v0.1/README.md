@@ -48,3 +48,30 @@ Replay 不执行工具，不访问目标。它只校验事件顺序、context �
 `fixtures/scenarios.json` 驱动 CLI 的 12 个执行场景。`contracts/fixtures/benchmark-suite.v0.1.json` 用于测试套件描述的 JSON Schema。共享回放事件结构见 `contracts/schemas/replay.schema.json`，CLI 报告和回放账本分别见 `benchmark-summary.schema.json` 和 `replay-ledger.schema.json`。
 
 v0.2 才评估多 Worker lease、真实 sandbox 生命周期和新的对外 Schema。新增 Finding/SSE/Trace 字段必须先更新 contracts/schemas 与 fixtures。
+
+## 把失败场景保存为回归用例
+
+从 Aporia 根目录运行。`-report` 选择一个完整的本地 v0.1 合成归档。批量模式收录 `passed=false` 的场景，全部通过时以 0 退出并向标准错误输出提示。显式指定 `-run` 时，也可以保存预期拒绝、超时或取消的运行，`source_passed` 会保留它的真实断言结果。
+
+```powershell
+$report = Get-ChildItem benchmarks/out/run-*/summary.json | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+go run ./cmd/aporia trace2fixture -report $report.DirectoryName
+```
+
+例如，要保存一次预期的 Host 工具拒绝并检查后续版本，可以先导出该 run，再生成下一次套件归档。
+
+```powershell
+$fixture = go run ./cmd/aporia trace2fixture -report $report.DirectoryName -run bench-worker-denied-001 -require-digests
+if ($LASTEXITCODE) { throw 'Fixture export failed' }
+$out = Join-Path 'benchmarks/out' ([guid]::NewGuid().ToString('N'))
+go run ./cmd/aporia benchmark -out $out
+$candidate = Get-ChildItem -Directory -LiteralPath $out | Select-Object -First 1
+go run ./cmd/aporia replay -fixture $fixture -report $candidate.FullName
+```
+
+- **保存内容**限定为登记的场景 ID、本地场景定义摘要、原断言结果、协议终态和白名单检查点的首次出现顺序。导出时移除运行 ID、事件 ID、时间、自由文本、载荷、参数和 Artifact 摘要。`contract_sha256` 取自仓库内的场景定义。
+- **回归判据**来自同一份场景定义。复核会检查候选归档的断言结果、终态、事件顺序及可从账本核对的计数。`checkpoints_changed` 说明新旧检查点顺序是否发生变化。有效归档未达到判据时，命令在标准输出给出逐项结果并以非零退出码结束。
+- **摘要要求**可通过 `-require-digests` 加严。导出时启用会将要求写入用例，后续复核也需要逐文件 SHA-256。复核时可单独启用它。已有文件摘要、归档完整性检查和原有证据门始终按各自契约校验。
+- **保存位置**默认为 `benchmarks/regressions/regression-…/fixture.json`，也可用 `-out` 指定父目录。目录名取自脱敏文件的 SHA-256。相同内容重复或并发导出会复用同一文件。默认目录内的用例由 `go test -count=1 ./cmd/aporia -run TestOfflineBenchmarkCLI` 自动检查。
+
+仓库中的[乱序样例](../regressions/regression-db93a9e16db54a0042d850b358eec00688035bbc8655fb509cf037ba66881e1b/fixture.json)来自特意构造的合成故障。终态为 `completed`，但 `usage` 晚于 `terminal`。它可以检验复核器能否识别顺序错误。数据格式见[共享契约](../../contracts/schemas/protocol-regression.schema.json)。
