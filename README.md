@@ -2,6 +2,8 @@
 
 Aporia v0.1 包含 Go 控制面、TypeScript mock bridge 和可从 CLI 运行的离线合成评测。评测使用同一套 JSON-RPC、SQLite WAL EventLog 和 SHA-256 ArtifactStore。
 
+下一版的发布条件和恢复命令见 [V1.0 工程目标](docs/V1.0.md)。已落地的改动按提交记录在[优化记录](CHANGELOG.md)。
+
 ## 运行离线评测
 
 在本目录运行以下命令。需要 Go、Bun 和已安装的 Go 模块。
@@ -27,7 +29,7 @@ node contracts/test-contracts.mjs $report.DirectoryName
 - runtime/pi-bridge/ 提供全双工 JSON-RPC 和确定性 mock backend，输出仅写 stdout 协议，诊断走 stderr。
 - internal/benchmark/ 运行 12 个固定场景、记录和回放脱敏轨迹，并校验本地合成证据的人工复核状态。
 
-当前未实现真实 Pi/Provider 调用、沙箱工具执行、ScopeGate、Evidence Verifier、PoC/retest、进程树级 Job Object/process group 托管、TUN/MITM 或 Web UI。Mock usage 是按字节估算，不代表 Provider 账单。
+`web/` 包含 React 控制台，可查看固定样例并导入本地报告。Go 控制面目前通过 CLI 提供服务，Web 的在线 HTTP/SSE 对接仍待联调。Mock usage 是按字节估算的用量。
 
 ## 运行检查
 
@@ -41,6 +43,10 @@ bun install --frozen-lockfile
 bun run typecheck
 bun test
 bun build src/main.ts --target=bun --outdir=dist
+cd ../../web
+bun install --frozen-lockfile
+bun test
+bun run build
 ```
 
 ## 本地 mock 演练

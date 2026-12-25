@@ -39,6 +39,8 @@ Replay 不执行工具，不访问目标。它只校验事件顺序、context �
 
 ## 核对一次运行
 
+新生成的 `summary.json` 带有 `trace_digest_algorithm`。每个已写入轨迹的场景记录 `trace_sha256`，包括预期为空的 JSONL。复制归档时应保留文件原始字节。旧报告可以继续导入，校验结果会说明可核对的范围。
+
 1. 读取输出目录的 `summary.json`。固定基线有 41 个 SQLite 事件、2 个工具拒绝、1 次幂等重放、1 次冲突，以及 3 次 Artifact 写入、2 条引用和 1 个已清理的孤儿文件。两次预期的工具拒绝产生两个 `failed` 协议终态，这两个场景应当通过。
 2. 对单个文件执行 `go run ./cmd/aporia replay -trace <trace.jsonl>`。记录器从 SQLite 读取已提交事件，只导出载荷摘要和元数据。重复及冲突的尝试引用原序号。零落库的拒绝场景产生空轨迹。回放校验同一 run/epoch 的事件顺序、终态、引用格式和 token 账本，原始 Artifact 的字节校验在场景运行时完成。
 3. 执行 `node contracts/test-contracts.mjs <输出目录>`，校验报告和该次运行的全部 JSONL。延迟取各场景耗时的最近秩 P50/P95。golden 比对覆盖计数、终态分布和 token，排除耗时。工具执行和网络访问两项统计来自审计事件。
