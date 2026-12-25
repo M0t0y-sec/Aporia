@@ -1,3 +1,4 @@
+import { maskApiKey, publicProviderProfile, publicProviderProfiles, readPublicConfig } from './providerPrivacy';
 import { create } from 'zustand';
 import {
   INITIAL_BUILTIN_TOOLS,
@@ -86,9 +87,7 @@ interface PersistedCustomConfig {
 
 function loadPersisted(): Partial<PersistedCustomConfig> {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
-    return JSON.parse(raw) as Partial<PersistedCustomConfig>;
+    return readPublicConfig(window.localStorage, STORAGE_KEY) as Partial<PersistedCustomConfig>;
   } catch {
     return {};
   }
@@ -96,17 +95,10 @@ function loadPersisted(): Partial<PersistedCustomConfig> {
 
 function savePersisted(cfg: PersistedCustomConfig) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...cfg, llmProfiles: publicProviderProfiles(cfg.llmProfiles) }));
   } catch {
     // ignore quota errors
   }
-}
-
-function maskApiKey(rawKey: string): string {
-  const k = rawKey.trim();
-  if (!k) return '';
-  if (k.length <= 8) return `${k.slice(0, 2)}••••`;
-  return `${k.slice(0, 6)}••••••${k.slice(-4)}`;
 }
 
 function fakeSha256(seed: string): string {
@@ -124,7 +116,7 @@ function fakeSha256(seed: string): string {
 const persisted = typeof window !== 'undefined' ? loadPersisted() : {};
 
 function hydrateProfiles(list?: LLMProfile[]): LLMProfile[] {
-  const src = list ?? INITIAL_LLM_PROFILES;
+  const src = publicProviderProfiles(list ?? INITIAL_LLM_PROFILES);
   return src.map((p) => ({
     ...p,
     context_window: p.context_window ?? 128000,
@@ -219,7 +211,7 @@ interface AporiaState {
   // LLM Profile & Role Routing Customization
   addLLMProfile: (
     draft: Omit<LLMProfile, 'id' | 'api_key_masked' | 'has_api_key' | 'health' | 'is_default'> & {
-      raw_api_key: string;
+      raw_api_key?: string;
       set_default?: boolean;
     },
   ) => void;
@@ -637,7 +629,7 @@ export const useAporiaStore = create<AporiaState>((set, get) => ({
   addLLMProfile: (draft) =>
     set((s) => {
       const id = `llm-${Date.now().toString(36)}`;
-      const hasKey = draft.protocol === 'ollama' || draft.raw_api_key.trim().length > 0;
+      const hasKey = draft.protocol === 'ollama' || Boolean(draft.raw_api_key?.trim());
       const makeDefault = Boolean(draft.set_default) || s.llmProfiles.length === 0;
       const nextProfile: LLMProfile = {
         id,
@@ -667,7 +659,7 @@ export const useAporiaStore = create<AporiaState>((set, get) => ({
       };
       const llmProfiles = [
         ...s.llmProfiles.map((p) => (makeDefault ? { ...p, is_default: false } : p)),
-        nextProfile,
+        publicProviderProfile(nextProfile),
       ];
       const next = { ...s, llmProfiles };
       persistSlice(next);
@@ -676,24 +668,18 @@ export const useAporiaStore = create<AporiaState>((set, get) => ({
 
   updateLLMProfile: (id, patch) =>
     set((s) => {
+      const { raw_api_key: rawKey, ...fields } = patch;
       const llmProfiles = s.llmProfiles.map((p) => {
         if (p.id !== id) return p;
-        const keyUpdated = patch.raw_api_key !== undefined && patch.raw_api_key.trim().length > 0;
+        const keyUpdated = typeof rawKey === 'string' && rawKey.trim().length > 0;
         const nextProto = patch.protocol ?? p.protocol;
         const hasKey = nextProto === 'ollama' ? true : keyUpdated ? true : p.has_api_key;
-        const masked =
-          nextProto === 'ollama'
-            ? 'local (无需 Key)'
-            : keyUpdated
-              ? maskApiKey(patch.raw_api_key!)
-              : p.api_key_masked;
-        return {
+        return publicProviderProfile({
           ...p,
-          ...patch,
-          api_key_masked: masked,
+          ...fields,
           has_api_key: hasKey,
           health: hasKey ? (p.health === 'no_key' ? 'ok' : patch.health ?? p.health) : 'no_key',
-        };
+        });
       });
       const next = { ...s, llmProfiles };
       persistSlice(next);
@@ -851,7 +837,7 @@ export const useAporiaStore = create<AporiaState>((set, get) => ({
       {
         schema: 'aporia.config.v1',
         exported_at: new Date().toISOString(),
-        llmProfiles: s.llmProfiles,
+        llmProfiles: publicProviderProfiles(s.llmProfiles),
         roleRoutes: s.roleRoutes,
         mcpServers: s.mcpServers,
         builtinTools: s.builtinTools,
@@ -870,7 +856,7 @@ export const useAporiaStore = create<AporiaState>((set, get) => ({
       set((s) => {
         const next: AporiaState = {
           ...s,
-          llmProfiles: Array.isArray(parsed.llmProfiles) ? parsed.llmProfiles : s.llmProfiles,
+          llmProfiles: Array.isArray(parsed.llmProfiles) ? hydrateProfiles(parsed.llmProfiles) : s.llmProfiles,
           roleRoutes: Array.isArray(parsed.roleRoutes) ? parsed.roleRoutes : s.roleRoutes,
           mcpServers: Array.isArray(parsed.mcpServers) ? parsed.mcpServers : s.mcpServers,
           builtinTools: Array.isArray(parsed.builtinTools) ? parsed.builtinTools : s.builtinTools,

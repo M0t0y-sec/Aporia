@@ -1,3 +1,4 @@
+import { publicProviderBaseURL } from '../store/providerPrivacy';
 import { useState } from 'react';
 import {
   Brain,
@@ -57,7 +58,6 @@ interface ProfileDraft {
   protocol: LLMProtocol;
   base_url: string;
   model: string;
-  raw_api_key: string;
   set_default: boolean;
   in_failover_pool: boolean;
   prefix_cache_enabled: boolean;
@@ -88,7 +88,6 @@ function emptyDraft(): ProfileDraft {
     protocol: 'openai',
     base_url: 'https://api.openai.com/v1',
     model: '',
-    raw_api_key: '',
     set_default: false,
     in_failover_pool: true,
     prefix_cache_enabled: true,
@@ -139,9 +138,8 @@ export function FleetView() {
       editingId: p.id,
       name: p.name,
       protocol: p.protocol,
-      base_url: p.base_url,
+      base_url: publicProviderBaseURL(p.base_url),
       model: p.model,
-      raw_api_key: '',
       set_default: p.is_default,
       in_failover_pool: p.in_failover_pool,
       prefix_cache_enabled: p.prefix_cache_enabled,
@@ -171,15 +169,15 @@ export function FleetView() {
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!draft.name.trim() || !draft.model.trim() || !draft.base_url.trim()) return;
+    const baseURL = publicProviderBaseURL(draft.base_url);
+    if (!draft.name.trim() || !draft.model.trim() || !baseURL) return;
 
     if (draft.editingId) {
       updateLLMProfile(draft.editingId, {
         name: draft.name.trim(),
         protocol: draft.protocol,
-        base_url: draft.base_url.trim(),
+        base_url: baseURL,
         model: draft.model.trim(),
-        raw_api_key: draft.raw_api_key || undefined,
         in_failover_pool: draft.in_failover_pool,
         prefix_cache_enabled: draft.prefix_cache_enabled,
         context_window: draft.context_window,
@@ -198,9 +196,8 @@ export function FleetView() {
       addLLMProfile({
         name: draft.name.trim(),
         protocol: draft.protocol,
-        base_url: draft.base_url.trim(),
+        base_url: baseURL,
         model: draft.model.trim(),
-        raw_api_key: draft.raw_api_key,
         set_default: draft.set_default,
         in_failover_pool: draft.in_failover_pool,
         prefix_cache_enabled: draft.prefix_cache_enabled,
@@ -324,10 +321,10 @@ export function FleetView() {
                     </div>
 
                     <div className="mt-3 space-y-1.5 font-mono-num text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      <div className="truncate">URL: {p.base_url}</div>
+                      <div className="truncate">URL: {publicProviderBaseURL(p.base_url)}</div>
                       <div className="flex items-center justify-between">
                         <span>协议: {p.protocol}</span>
-                        <span>Key: {p.api_key_masked || '未填写'}</span>
+                        <span>凭据 {p.protocol === 'ollama' ? '本地无需 Key' : p.has_api_key ? '有配置记录' : '未记录'}</span>
                       </div>
                     </div>
 
@@ -694,19 +691,9 @@ export function FleetView() {
                 />
               </div>
 
-              <div>
-                <label className="mb-1.5 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  API Key {draft.editingId ? '（留空保持原 Key 不变）' : draft.protocol === 'ollama' ? '（本地无需 Key）' : ''}
-                </label>
-                <input
-                  type="password"
-                  value={draft.raw_api_key}
-                  onChange={(e) => setDraft({ ...draft, raw_api_key: e.target.value })}
-                  placeholder={draft.protocol === 'ollama' ? 'local' : 'sk-...'}
-                  className="h-9 w-full px-3 font-mono-num text-[12px] ui-radius"
-                  style={{ backgroundColor: 'var(--bg-elevated)', border: '1px solid var(--border-hairline)' }}
-                />
-              </div>
+              <p className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+                {draft.protocol === 'ollama' ? '本地服务无需 Key。' : 'Provider 密钥请在服务端环境配置。'}
+              </p>
 
               {/* Context Window & Auto-Compaction Policy */}
               <div
