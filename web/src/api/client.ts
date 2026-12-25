@@ -2,6 +2,18 @@ import type { StorageEvent, SystemHealth } from '../types/aporia';
 
 const DEFAULT_API_BASE = '/api/v1';
 
+type ReportedHealth = Pick<SystemHealth, 'go_control_plane' | 'pi_bridge' | 'sqlite_wal' | 'docker_sandbox'>;
+
+function isReportedHealth(value: unknown): value is ReportedHealth {
+  if (!value || typeof value !== 'object') return false;
+  const h = value as Partial<SystemHealth>;
+  return (h.mode === undefined || h.mode === 'live')
+    && (h.go_control_plane === 'online' || h.go_control_plane === 'degraded')
+    && (h.pi_bridge === 'ready' || h.pi_bridge === 'mock_only' || h.pi_bridge === 'offline')
+    && (h.sqlite_wal === 'healthy' || h.sqlite_wal === 'offline')
+    && (h.docker_sandbox === 'active' || h.docker_sandbox === 'disabled_v01' || h.docker_sandbox === 'offline');
+}
+
 /**
  * Aporia Go Control Plane HTTP/SSE Adapter.
  * Strictly non-blocking: probes the Go control plane when requested,
@@ -9,30 +21,30 @@ const DEFAULT_API_BASE = '/api/v1';
  */
 export async function probeControlPlane(apiBase = DEFAULT_API_BASE): Promise<SystemHealth> {
   const checkedAt = new Date().toISOString();
+  const controller = new AbortController();
+  const timer = globalThis.setTimeout(() => controller.abort(), 1400);
   try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 1400);
     const res = await fetch(`${apiBase}/health`, {
       method: 'GET',
       headers: { Accept: 'application/json' },
       signal: controller.signal,
     });
-    window.clearTimeout(timer);
-
-    if (res.ok) {
-      const data = (await res.json()) as Partial<SystemHealth>;
+    const data: unknown = res.ok ? await res.json() : null;
+    if (isReportedHealth(data)) {
       return {
         mode: 'live',
-        go_control_plane: data.go_control_plane ?? 'online',
-        pi_bridge: data.pi_bridge ?? 'ready',
-        sqlite_wal: data.sqlite_wal ?? 'healthy',
-        docker_sandbox: data.docker_sandbox ?? 'disabled_v01',
+        go_control_plane: data.go_control_plane,
+        pi_bridge: data.pi_bridge,
+        sqlite_wal: data.sqlite_wal,
+        docker_sandbox: data.docker_sandbox,
         api_base_url: apiBase,
         last_checked: checkedAt,
       };
     }
   } catch {
     // Expected when Go control plane HTTP API is not yet started
+  } finally {
+    globalThis.clearTimeout(timer);
   }
 
   return {
