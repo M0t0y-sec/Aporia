@@ -1,0 +1,305 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aporia.local/contracts/archive-api.schema.json",
+  "title": "Completed benchmark archive HTTP response examples",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "health",
+    "runs",
+    "events",
+    "artifacts",
+    "end"
+  ],
+  "properties": {
+    "health": {
+      "$ref": "#/$defs/health"
+    },
+    "runs": {
+      "$ref": "#/$defs/runs"
+    },
+    "events": {
+      "$ref": "#/$defs/events"
+    },
+    "artifacts": {
+      "$ref": "#/$defs/artifacts"
+    },
+    "end": {
+      "$ref": "#/$defs/end"
+    }
+  },
+  "$defs": {
+    "health": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "data_source",
+        "go_control_plane",
+        "pi_bridge",
+        "sqlite_wal",
+        "docker_sandbox",
+        "api_base_url",
+        "last_checked",
+        "run_count",
+        "trace_integrity"
+      ],
+      "properties": {
+        "mode": {
+          "const": "replay"
+        },
+        "data_source": {
+          "const": "benchmark_archive"
+        },
+        "go_control_plane": {
+          "const": "online"
+        },
+        "pi_bridge": {
+          "const": "offline"
+        },
+        "sqlite_wal": {
+          "const": "offline"
+        },
+        "docker_sandbox": {
+          "const": "offline"
+        },
+        "api_base_url": {
+          "const": "/api/v1"
+        },
+        "last_checked": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "run_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "trace_integrity": {
+          "enum": [
+            "legacy",
+            "sha256"
+          ]
+        }
+      }
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "scenario_id",
+        "epoch",
+        "passed",
+        "latency_ms",
+        "ledger"
+      ],
+      "properties": {
+        "run_id": {
+          "$ref": "common.schema.json#/$defs/runId"
+        },
+        "scenario_id": {
+          "$ref": "common.schema.json#/$defs/runId"
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "latency_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ledger": {
+          "$ref": "replay-ledger.schema.json"
+        }
+      }
+    },
+    "runs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/run"
+      }
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actor",
+        "payload_sha256",
+        "payload_bytes"
+      ],
+      "properties": {
+        "actor": {
+          "$ref": "replay.schema.json#/$defs/traceEvent/properties/actor"
+        },
+        "payload_sha256": {
+          "$ref": "artifact.schema.json#/properties/artifact_hash"
+        },
+        "payload_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "terminal_status": {
+          "$ref": "common.schema.json#/$defs/terminal/properties/status"
+        },
+        "usage": {
+          "$ref": "common.schema.json#/$defs/usage"
+        }
+      }
+    },
+    "ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifact_hash",
+        "byte_size",
+        "preview",
+        "redaction_state"
+      ],
+      "properties": {
+        "artifact_hash": {
+          "$ref": "artifact.schema.json#/properties/artifact_hash"
+        },
+        "byte_size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "preview": {
+          "const": ""
+        },
+        "redaction_state": {
+          "const": "redacted"
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sequence",
+        "event_id",
+        "run_id",
+        "event_type",
+        "epoch",
+        "payload",
+        "created_at"
+      ],
+      "properties": {
+        "sequence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "event_id": {
+          "$ref": "common.schema.json#/$defs/requestId"
+        },
+        "run_id": {
+          "$ref": "common.schema.json#/$defs/runId"
+        },
+        "event_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "payload": {
+          "$ref": "#/$defs/payload"
+        },
+        "artifact_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ref"
+          }
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/event"
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifact_hash",
+        "byte_size",
+        "references"
+      ],
+      "properties": {
+        "artifact_hash": {
+          "$ref": "artifact.schema.json#/properties/artifact_hash"
+        },
+        "byte_size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "run_id",
+              "event_id",
+              "sequence"
+            ],
+            "properties": {
+              "run_id": {
+                "$ref": "common.schema.json#/$defs/runId"
+              },
+              "event_id": {
+                "$ref": "common.schema.json#/$defs/requestId"
+              },
+              "sequence": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/artifact"
+      }
+    },
+    "end": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "last_sequence"
+      ],
+      "properties": {
+        "last_sequence": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "error"
+      ],
+      "properties": {
+        "error": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

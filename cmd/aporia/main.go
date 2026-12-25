@@ -18,6 +18,7 @@ import (
 	"aporia/internal/benchmark"
 	"aporia/internal/host"
 	"aporia/internal/kernel"
+	"aporia/internal/reportserver"
 	"aporia/internal/storage"
 )
 
@@ -30,11 +31,13 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: aporia <record|put-artifact|inspect|bridge|benchmark|replay>")
+		return errors.New("usage: aporia <record|put-artifact|inspect|bridge|benchmark|replay|serve>")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	switch args[0] {
+	case "serve":
+		return reportserver.Command(ctx, args[1:], stderr)
 	case "benchmark":
 		flags := flag.NewFlagSet("benchmark", flag.ContinueOnError)
 		flags.SetOutput(stderr)

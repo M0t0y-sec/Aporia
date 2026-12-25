@@ -159,6 +159,11 @@ func fromEvent(e storage.Event) (TraceEvent, error) {
 // Replay checks a single run/epoch. Duplicate and conflict lines are observed append
 // attempts and must point back to their original insertion.
 func Replay(input io.Reader) (Ledger, error) {
+	return replay(input, nil)
+}
+
+// visit receives each inserted event once. Callers publish the result only after the whole replay passes.
+func replay(input io.Reader, visit func(TraceEvent) error) (Ledger, error) {
 	result := Ledger{Terminals: map[string]int{}}
 	scanner := bufio.NewScanner(input)
 	scanner.Buffer(make([]byte, 4096), 2<<20)
@@ -251,6 +256,11 @@ func Replay(input io.Reader) (Ledger, error) {
 			result.Network++
 		case "tool.executed":
 			result.Executed++
+		}
+		if visit != nil {
+			if err := visit(e); err != nil {
+				return result, fmt.Errorf("line %d: %w", line, err)
+			}
 		}
 	}
 	if err := scanner.Err(); err != nil {

@@ -140,6 +140,9 @@ assert.throws(() => {
 
 const fixtureDir = path.join(root, '../benchmarks/v0.1/fixtures');
 const jsonFile = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+const archiveAPI = 'schemas/archive-api.schema.json';
+checkSchema(readJson('fixtures/archive-api.json'), readJson(archiveAPI), archiveAPI, '$archiveAPI');
+if (process.argv[3]) checkSchema(jsonFile(path.resolve(process.argv[3])), readJson(archiveAPI), archiveAPI, '$observedAPI');
 const summarySchema = 'schemas/benchmark-summary.schema.json';
 const ledgerSchema = 'schemas/replay-ledger.schema.json';
 const replaySchema = 'schemas/replay.schema.json';
