@@ -65,3 +65,25 @@ func TestHostRejectsMalformedFrames(t *testing.T) {
 		t.Fatalf("missing protocol error: %s", output.String())
 	}
 }
+
+func TestHostRejectsInvalidResponsesAndUnexpectedRequests(t *testing.T) {
+	tests := []struct{ name, frame, wantError string }{
+		{"missing response outcome", `{"jsonrpc":"2.0","id":"rpc-1"}`, "host: response has neither result nor error"},
+		{"wrong response id", `{"jsonrpc":"2.0","id":"other","result":{}}`, "host: response id mismatch"},
+		{"unknown request", `{"jsonrpc":"2.0","id":"rpc-1","method":"unknown","params":{}}`, "host: unexpected request from bridge"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			sink := &memorySink{}
+			var output bytes.Buffer
+			h := New(strings.NewReader(tc.frame), &output, sink, "run-1", 1)
+			h.StopOnID = "rpc-1"
+			if err := h.Serve(context.Background()); err == nil || err.Error() != tc.wantError {
+				t.Fatalf("Serve returned %v, want %q", err, tc.wantError)
+			}
+			if len(sink.events) != 0 || output.Len() != 0 {
+				t.Fatal("rejected frame produced an event or a callback response")
+			}
+		})
+	}
+}

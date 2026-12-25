@@ -13,7 +13,6 @@ import (
 	"io"
 	"os/exec"
 	"sync"
-	"time"
 
 	"aporia/internal/contracts"
 	"aporia/internal/storage"
@@ -81,14 +80,19 @@ type Host struct {
 	Epoch       uint64
 	StopOnID    string
 	baseContext contextEnvelope
-	Now         func() time.Time
-	Log         func(string, ...any)
 
 	writeMu sync.Mutex
 }
 
 func New(input io.Reader, output io.Writer, store EventSink, runID string, epoch uint64) *Host {
-	return &Host{Input: input, Output: output, Store: store, RunID: runID, Epoch: epoch, baseContext: contextEnvelope{ProtocolVersion: "aporia.v0.1", RunID: runID, Epoch: int64(epoch)}, Now: time.Now}
+	return &Host{
+		Input:       input,
+		Output:      output,
+		Store:       store,
+		RunID:       runID,
+		Epoch:       epoch,
+		baseContext: contextEnvelope{ProtocolVersion: "aporia.v0.1", RunID: runID, Epoch: int64(epoch)},
+	}
 }
 
 // Serve reads protocol frames, persists bridge events and denies tool execution.
@@ -96,9 +100,6 @@ func New(input io.Reader, output io.Writer, store EventSink, runID string, epoch
 func (host *Host) Serve(ctx context.Context) error {
 	if host.Input == nil || host.Output == nil || host.Store == nil || host.RunID == "" {
 		return errors.New("host: input, output, store and run id are required")
-	}
-	if host.Now == nil {
-		host.Now = time.Now
 	}
 	scanner := bufio.NewScanner(host.Input)
 	scanner.Buffer(make([]byte, 4096), maxFrameBytes)
@@ -117,9 +118,8 @@ func (host *Host) Serve(ctx context.Context) error {
 			}
 			continue
 		}
-		var request rpcRequest
-		var method string
 		if rawMethod, ok := envelope["method"]; ok {
+			var method string
 			if err := json.Unmarshal(rawMethod, &method); err != nil || method == "" {
 				return errors.New("host: invalid JSON-RPC method")
 			}
@@ -137,14 +137,12 @@ func (host *Host) Serve(ctx context.Context) error {
 				}
 				continue
 			}
-		}
-		if _, ok := envelope["method"]; !ok {
+		} else {
 			kind := ""
-			if _, ok := envelope["result"]; ok {
-				kind = "response"
-			}
 			if _, ok := envelope["error"]; ok {
 				kind = "error_response"
+			} else if _, ok := envelope["result"]; ok {
+				kind = "response"
 			}
 			if kind != "" {
 				var response rpcResponse
@@ -163,6 +161,7 @@ func (host *Host) Serve(ctx context.Context) error {
 				continue
 			}
 		}
+		var request rpcRequest
 		if err := json.Unmarshal(frame, &request); err != nil || request.JSONRPC != "2.0" {
 			if err := host.write(rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: "protocol_error", Message: "invalid JSON-RPC request"}}); err != nil {
 				return err
@@ -170,22 +169,7 @@ func (host *Host) Serve(ctx context.Context) error {
 			continue
 		}
 		if request.Method == "" {
-			kind := "response"
-			if len(envelope["error"]) > 0 {
-				kind = "error_response"
-			} else if len(envelope["result"]) == 0 {
-				return errors.New("host: response has neither result nor error")
-			}
-			if request.ID != "" && request.ID != host.StopOnID {
-				return errors.New("host: response request id mismatch")
-			}
-			if err := host.persistBridgeMessage(ctx, kind, summarizeResponse(frame)); err != nil {
-				return err
-			}
-			if host.StopOnID != "" && request.ID == host.StopOnID {
-				return nil
-			}
-			continue
+			return errors.New("host: response has neither result nor error")
 		}
 		if request.ID == "" {
 			return errors.New("host: notification path invariant failed")
@@ -193,16 +177,7 @@ func (host *Host) Serve(ctx context.Context) error {
 		if request.Method != "tool_call" {
 			return errors.New("host: unexpected request from bridge")
 		}
-		if request.Method != "tool_call" {
-			return errors.New("host: unexpected inbound request from bridge")
-		}
-		if request.Method == "tool_call" {
-			if err := host.handleToolCall(ctx, request); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := host.persistBridgeMessage(ctx, request.Method, request.Params); err != nil {
+		if err := host.handleToolCall(ctx, request); err != nil {
 			return err
 		}
 	}
@@ -440,13 +415,10 @@ func RunBridge(ctx context.Context, executable string, args []string, request []
 	host.Input = childOutput
 	host.Output = childInput
 	host.StopOnID = startRequest.ID
-	if len(compactRequest) > 0 {
-		frame := append(compactRequest, 10)
-		if _, err := childInput.Write(frame); err != nil {
-			_ = command.Process.Kill()
-			_ = command.Wait()
-			return fmt.Errorf("host: write bridge request: %w", err)
-		}
+	if _, err := childInput.Write(append(compactRequest, '\n')); err != nil {
+		_ = command.Process.Kill()
+		_ = command.Wait()
+		return fmt.Errorf("host: write bridge request: %w", err)
 	}
 	done := make(chan error, 1)
 	go func() { done <- command.Wait() }()
