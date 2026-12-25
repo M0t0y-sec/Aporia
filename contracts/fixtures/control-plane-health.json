@@ -1,0 +1,10 @@
+{
+  "mode": "live",
+  "data_source": "control_plane",
+  "go_control_plane": "degraded",
+  "pi_bridge": "offline",
+  "sqlite_wal": "offline",
+  "docker_sandbox": "offline",
+  "api_base_url": "/api/v1",
+  "last_checked": "2026-01-01T00:00:00.123456789Z"
+}

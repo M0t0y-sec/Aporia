@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aporia.local/contracts/control-plane-api.schema.json",
+  "title": "Public status for GET /api/v1/health",
+  "$ref": "#/$defs/health",
+  "$defs": {
+    "health": {
+      "oneOf": [
+        {
+          "$ref": "archive-api.schema.json#/$defs/health"
+        },
+        {
+          "$ref": "#/$defs/liveHealth"
+        }
+      ]
+    },
+    "liveHealth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "go_control_plane",
+        "pi_bridge",
+        "sqlite_wal",
+        "docker_sandbox"
+      ],
+      "properties": {
+        "mode": {
+          "const": "live"
+        },
+        "data_source": {"const": "control_plane"},
+        "go_control_plane": {
+          "enum": [
+            "online",
+            "degraded"
+          ]
+        },
+        "pi_bridge": {
+          "enum": [
+            "ready",
+            "mock_only",
+            "offline"
+          ]
+        },
+        "sqlite_wal": {
+          "enum": [
+            "healthy",
+            "offline"
+          ]
+        },
+        "docker_sandbox": {
+          "enum": [
+            "active",
+            "disabled_v01",
+            "offline"
+          ]
+        },
+        "api_base_url": {
+          "$ref": "archive-api.schema.json#/$defs/health/properties/api_base_url"
+        },
+        "last_checked": {
+          "$ref": "archive-api.schema.json#/$defs/health/properties/last_checked"
+        }
+      }
+    }
+  }
+}

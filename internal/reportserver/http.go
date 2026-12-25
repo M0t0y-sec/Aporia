@@ -40,6 +40,10 @@ func Handler(a *benchmark.Archive) http.Handler {
 		}
 	}
 	mux.HandleFunc("GET "+prefix+"/health", func(w http.ResponseWriter, _ *http.Request) {
+		if a.Integrity != "sha256" && a.Integrity != "legacy" {
+			problem(w, http.StatusServiceUnavailable, "archive health unavailable")
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"mode": "replay", "data_source": "benchmark_archive", "go_control_plane": "online",
 			"pi_bridge": "offline", "sqlite_wal": "offline", "docker_sandbox": "offline",

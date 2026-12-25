@@ -64,11 +64,12 @@ export function SettingsView() {
     setProbeMsg('');
     const h = await probeControlPlane(settings.api_base_url);
     setHealth(h);
-    setProbeMsg(
-      h.mode === 'live'
-        ? `已连接 Go 控制面 (${settings.api_base_url})`
-        : `未检测到在线 Go HTTP 服务 (${settings.api_base_url})，保持 Fixture 模式`,
-    );
+    const label = {
+      live: '已连接 Go 控制面',
+      replay: '已连接只读归档服务',
+      fixture: '健康探测未通过，使用 Fixture 模式',
+    }[h.mode];
+    setProbeMsg(`${label} (${settings.api_base_url})`);
     setProbing(false);
   };
 

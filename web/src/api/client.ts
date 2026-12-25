@@ -1,11 +1,13 @@
+import { hasPublicStatusFields, isArchiveHealth } from './publicHealth';
 import type { StorageEvent, SystemHealth } from '../types/aporia';
 
 const DEFAULT_API_BASE = '/api/v1';
 
-type ReportedHealth = Pick<SystemHealth, 'go_control_plane' | 'pi_bridge' | 'sqlite_wal' | 'docker_sandbox'>;
+type ReportedHealth = Pick<SystemHealth, 'go_control_plane' | 'pi_bridge' | 'sqlite_wal' | 'docker_sandbox'> & { mode?: 'live' | 'replay' };
 
 function isReportedHealth(value: unknown): value is ReportedHealth {
-  if (!value || typeof value !== 'object') return false;
+  if (isArchiveHealth(value)) return true;
+  if (!value || typeof value !== 'object' || !hasPublicStatusFields(value)) return false;
   const h = value as Partial<SystemHealth>;
   return (h.mode === undefined || h.mode === 'live')
     && (h.go_control_plane === 'online' || h.go_control_plane === 'degraded')
@@ -32,7 +34,7 @@ export async function probeControlPlane(apiBase = DEFAULT_API_BASE): Promise<Sys
     const data: unknown = res.ok ? await res.json() : null;
     if (isReportedHealth(data)) {
       return {
-        mode: 'live',
+        mode: data.mode === 'replay' ? 'replay' : 'live',
         go_control_plane: data.go_control_plane,
         pi_bridge: data.pi_bridge,
         sqlite_wal: data.sqlite_wal,

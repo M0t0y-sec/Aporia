@@ -63,10 +63,10 @@ function checkSchema(value, schema, schemaFile, at = '$') {
     if (schema.items) value.forEach((item, index) => checkSchema(item, schema.items, schemaFile, at + '[' + index + ']'));
   }
   if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-    if (schema.required) for (const key of schema.required) assert.ok(key in value, at + ': missing ' + key);
+    if (schema.required) for (const key of schema.required) assert.ok(Object.hasOwn(value, key), at + ': missing ' + key);
     if (schema.maxProperties !== undefined) assert.ok(Object.keys(value).length <= schema.maxProperties, at + ': too many properties');
     for (const [key, item] of Object.entries(value)) {
-      if (schema.properties?.[key]) checkSchema(item, schema.properties[key], schemaFile, at + '.' + key);
+      if (schema.properties && Object.hasOwn(schema.properties, key)) checkSchema(item, schema.properties[key], schemaFile, at + '.' + key);
       else if (schema.additionalProperties === false) assert.fail(at + ': unexpected property ' + key);
       else if (schema.additionalProperties && typeof schema.additionalProperties === 'object') checkSchema(item, schema.additionalProperties, schemaFile, at + '.' + key);
     }
@@ -168,8 +168,33 @@ if (fs.existsSync(regressionDir)) {
   }
 }
 const archiveAPI = 'schemas/archive-api.schema.json';
-checkSchema(readJson('fixtures/archive-api.json'), readJson(archiveAPI), archiveAPI, '$archiveAPI');
-if (process.argv[3]) checkSchema(jsonFile(path.resolve(process.argv[3])), readJson(archiveAPI), archiveAPI, '$observedAPI');
+const archiveExample = readJson('fixtures/archive-api.json');
+checkSchema(archiveExample, readJson(archiveAPI), archiveAPI, '$archiveAPI');
+const controlPlaneAPI = 'schemas/control-plane-api.schema.json';
+const controlPlaneSchema = readJson(controlPlaneAPI);
+const checkHealth = value => checkSchema(value, controlPlaneSchema, controlPlaneAPI, '$health');
+const liveExample = readJson('fixtures/control-plane-health.json');
+checkHealth(liveExample);
+checkHealth(archiveExample.health);
+const { mode: _mode, ...withoutMode } = liveExample;
+for (const invalid of [
+  withoutMode,
+  { ...liveExample, mode: 'fixture' },
+  { ...archiveExample.health, mode: 'live' },
+  { ...liveExample, data_source: 'local_fixture' },
+  { ...archiveExample.health, pi_bridge: 'ready' },
+  { ...archiveExample.health, run_count: -1 },
+  { ...liveExample, api_key: 'test-marker' },
+  { ...archiveExample.health, constructor: 'test-marker' },
+  { ...liveExample, api_base_url: '/api/v1?key=test-marker' },
+  { ...liveExample, last_checked: '2026-01-01 (test-marker)' },
+]) assert.throws(() => checkHealth(invalid), assert.AssertionError);
+assert.throws(() => checkSchema(liveExample, readJson(archiveAPI).$defs.health, archiveAPI), assert.AssertionError);
+if (process.argv[3]) {
+  const observed = jsonFile(path.resolve(process.argv[3]));
+  checkSchema(observed, readJson(archiveAPI), archiveAPI, '$observedAPI');
+  checkHealth(observed.health);
+}
 const summarySchema = 'schemas/benchmark-summary.schema.json';
 const ledgerSchema = 'schemas/replay-ledger.schema.json';
 const replaySchema = 'schemas/replay.schema.json';
