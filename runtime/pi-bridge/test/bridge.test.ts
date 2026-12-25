@@ -1,7 +1,8 @@
+import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { describe, expect, test } from "bun:test";
+import { describe, test } from "node:test";
 import { buildArtifactRef, previewText } from "../src/artifacts";
-import type { Usage } from "../src/contracts";
+import type { ProtocolContext, ProtocolError, RunWorkerResult, Terminal, ToolResult, Usage } from "../src/contracts";
 import { matchesSchema } from "../src/schema-mock";
 import { responseForId, startBridgeClient, type BridgeTestClient } from "./support";
 
@@ -56,14 +57,14 @@ describe("artifact boundary helpers", () => {
     });
     const expectedHash = createHash("sha256").update(Buffer.from(content, "utf8")).digest("hex");
 
-    expect(artifact.artifact_hash).toBe(expectedHash);
-    expect(artifact.byte_size).toBe(Buffer.byteLength(content, "utf8"));
-    expect(Buffer.byteLength(artifact.preview, "utf8")).toBeLessThanOrEqual(4096);
-    expect(artifact.preview).not.toContain("secret-tail");
-    expect(artifact.preview).toBe(previewText(content));
-    expect(artifact.media_type).toBe("text/plain");
-    expect(artifact.redaction_state).toBe("redacted");
-    expect(artifact.line_count).toBe(2);
+    assert.equal(artifact.artifact_hash, expectedHash);
+    assert.equal(artifact.byte_size, Buffer.byteLength(content, "utf8"));
+    assert.ok(Buffer.byteLength(artifact.preview, "utf8") <= 4096);
+    assert.ok(!artifact.preview.includes("secret-tail"));
+    assert.equal(artifact.preview, previewText(content));
+    assert.equal(artifact.media_type, "text/plain");
+    assert.equal(artifact.redaction_state, "redacted");
+    assert.equal(artifact.line_count, 2);
   });
 });
 
@@ -95,20 +96,20 @@ describe("complete_structured", () => {
       }));
 
       const response = await client.waitFor(responseForId(requestId));
-      expect(response.jsonrpc).toBe("2.0");
-      expect(response.error).toBeUndefined();
+      assert.equal(response.jsonrpc, "2.0");
+      assert.equal(response.error, undefined);
       const result = response.result as Record<string, unknown>;
-      expect(result.terminal).toEqual({ status: "completed" });
-      expect(matchesSchema(result.data, outputSchema)).toBe(true);
-      expect(result.data).toEqual({
+      assert.deepEqual(result.terminal, { status: "completed" });
+      assert.equal(matchesSchema(result.data, outputSchema), true);
+      assert.deepEqual(result.data, {
         decision: "allow",
         items: [1, 1],
         audited: false,
       });
       const usage = result.usage as Usage;
-      expect(usage.cached_input_tokens).toBe(0);
-      expect(usage.uncached_input_tokens).toBe(usage.input_tokens);
-      expect(client.rawStderr).toBe("");
+      assert.equal(usage.cached_input_tokens, 0);
+      assert.equal(usage.uncached_input_tokens, usage.input_tokens);
+      assert.equal(client.rawStderr, "");
     });
   });
 
@@ -122,11 +123,10 @@ describe("complete_structured", () => {
         output_schema: { type: "string", minLength: 10_000_000 },
       }));
       const response = await client.waitFor(responseForId(requestId));
-      expect(response.result).toBeUndefined();
-      expect(response.error).toMatchObject({
-        code: "model_error",
-        retryable: false,
-      });
+      assert.equal(response.result, undefined);
+      const error = response.error as ProtocolError;
+      assert.equal(error.code, "model_error");
+      assert.equal(error.retryable, false);
     });
   });
 
@@ -142,11 +142,10 @@ describe("complete_structured", () => {
         },
       }));
       const response = await client.waitFor(responseForId(requestId));
-      expect(response.result).toBeUndefined();
-      expect(response.error).toMatchObject({
-        code: "model_error",
-        retryable: false,
-      });
+      assert.equal(response.result, undefined);
+      const error = response.error as ProtocolError;
+      assert.equal(error.code, "model_error");
+      assert.equal(error.retryable, false);
     });
   });
 });
@@ -174,17 +173,16 @@ describe("run_worker_loop and full-duplex tool callbacks", () => {
       const toolRequest = await client.waitFor((message) => message.method === "tool_call");
       const toolId = toolRequest.id as string;
       const toolParams = toolRequest.params as Record<string, unknown>;
-      expect(toolParams.tool_name).toBe("http_request");
-      expect(toolParams.arguments).toEqual({
+      assert.equal(toolParams.tool_name, "http_request");
+      assert.deepEqual(toolParams.arguments, {
         method: "GET",
         url: "https://fixture.invalid/health",
       });
-      expect(toolParams.context).toMatchObject({
-        protocol_version: "aporia.v0.1",
-        request_id: toolId,
-        run_id: workerContext.run_id,
-        epoch: workerContext.epoch,
-      });
+      const callbackContext = toolParams.context as ProtocolContext;
+      assert.equal(callbackContext.protocol_version, "aporia.v0.1");
+      assert.equal(callbackContext.request_id, toolId);
+      assert.equal(callbackContext.run_id, workerContext.run_id);
+      assert.equal(callbackContext.epoch, workerContext.epoch);
 
       const parallelId = "structured-during-callback";
       client.send(request("complete_structured", requestContext(parallelId), {
@@ -193,7 +191,7 @@ describe("run_worker_loop and full-duplex tool callbacks", () => {
         output_schema: { type: "object", properties: { verdict: { type: "string" } } },
       }));
       const parallelResponse = await client.waitFor(responseForId(parallelId));
-      expect((parallelResponse.result as Record<string, unknown>).terminal).toEqual({
+      assert.deepEqual((parallelResponse.result as Record<string, unknown>).terminal, {
         status: "completed",
       });
 
@@ -216,12 +214,13 @@ describe("run_worker_loop and full-duplex tool callbacks", () => {
 
       const workerResponse = await client.waitFor(responseForId(workerId));
       const workerResult = workerResponse.result as Record<string, unknown>;
-      expect(workerResult.terminal).toEqual({ status: "completed" });
-      expect(workerResult.artifacts).toEqual([artifact]);
+      assert.deepEqual(workerResult.terminal, { status: "completed" });
+      assert.deepEqual(workerResult.artifacts, [artifact]);
       const workerUsage = workerResult.usage as Usage;
-      expect(workerUsage.input_tokens).toBeGreaterThanOrEqual(4);
-      expect(workerUsage.output_tokens).toBeGreaterThanOrEqual(2);
-      expect(workerUsage.cached_input_tokens + workerUsage.uncached_input_tokens).toBe(
+      assert.ok(workerUsage.input_tokens >= 4);
+      assert.ok(workerUsage.output_tokens >= 2);
+      assert.equal(
+        workerUsage.cached_input_tokens + workerUsage.uncached_input_tokens,
         workerUsage.input_tokens,
       );
 
@@ -231,7 +230,7 @@ describe("run_worker_loop and full-duplex tool callbacks", () => {
           const params = message.params as Record<string, unknown>;
           return (params.context as Record<string, unknown>).request_id === workerId;
         });
-      expect(workerMessages.map((message) => message.method)).toEqual([
+      assert.deepEqual(workerMessages.map((message) => message.method), [
         "worker_delta",
         "tool_call_started",
         "tool_result",
@@ -239,9 +238,9 @@ describe("run_worker_loop and full-duplex tool callbacks", () => {
         "terminal",
       ]);
       const toolResultEvent = workerMessages.find((message) => message.method === "tool_result");
-      expect((toolResultEvent?.params as Record<string, unknown>).result).toEqual(toolResult);
-      expect(client.messages.every((message) => message.jsonrpc === "2.0")).toBe(true);
-      expect(client.rawStdout).not.toMatch(/HTTP\/1\.1 200 OK/u);
+      assert.deepEqual((toolResultEvent?.params as Record<string, unknown>).result, toolResult);
+      assert.equal(client.messages.every((message) => message.jsonrpc === "2.0"), true);
+      assert.doesNotMatch(client.rawStdout, /HTTP\/1\.1 200 OK/u);
     });
   });
 
@@ -255,9 +254,9 @@ describe("run_worker_loop and full-duplex tool callbacks", () => {
       const response = await client.waitFor(responseForId(workerId));
       const result = response.result as Record<string, unknown>;
       const usage = result.usage as Usage;
-      expect(result.terminal).toEqual({ status: "completed" });
-      expect(usage.cached_input_tokens).toBe(0);
-      expect(usage.uncached_input_tokens).toBe(usage.input_tokens);
+      assert.deepEqual(result.terminal, { status: "completed" });
+      assert.equal(usage.cached_input_tokens, 0);
+      assert.equal(usage.uncached_input_tokens, usage.input_tokens);
     });
   });
 
@@ -280,9 +279,9 @@ describe("run_worker_loop and full-duplex tool callbacks", () => {
       });
       const response = await client.waitFor(responseForId(workerId));
       const workerResult = response.result as Record<string, unknown>;
-      expect(workerResult.terminal).toMatchObject({ status: "failed" });
-      expect(workerResult.artifacts).toEqual([]);
-      expect(client.rawStdout).not.toContain("RAW_TOOL_OUTPUT_MUST_NOT_CROSS_IPC");
+      assert.equal((workerResult.terminal as Terminal).status, "failed");
+      assert.deepEqual(workerResult.artifacts, []);
+      assert.ok(!client.rawStdout.includes("RAW_TOOL_OUTPUT_MUST_NOT_CROSS_IPC"));
     });
   });
 
@@ -302,9 +301,9 @@ describe("run_worker_loop and full-duplex tool callbacks", () => {
         (message) => message.method === "tool_call"
           && client.messages.filter((entry) => entry.method === "tool_call").length === 2,
       );
-      expect(secondCallback.method).toBe("tool_call");
+      assert.equal(secondCallback.method, "tool_call");
       const toolRequests = client.messages.filter((message) => message.method === "tool_call");
-      expect(new Set(toolRequests.map((message) => message.id)).size).toBe(2);
+      assert.equal(new Set(toolRequests.map((message) => message.id)).size, 2);
 
       const aRequest = toolRequests.find((message) =>
         ((message.params as Record<string, unknown>).context as Record<string, unknown>).run_id === "run-a"
@@ -312,8 +311,8 @@ describe("run_worker_loop and full-duplex tool callbacks", () => {
       const bRequest = toolRequests.find((message) =>
         ((message.params as Record<string, unknown>).context as Record<string, unknown>).run_id === "run-b"
       );
-      expect(aRequest).toBeDefined();
-      expect(bRequest).toBeDefined();
+      assert.notEqual(aRequest, undefined);
+      assert.notEqual(bRequest, undefined);
 
       const artifactB = {
         artifact_hash: "b".repeat(64),
@@ -338,8 +337,8 @@ describe("run_worker_loop and full-duplex tool callbacks", () => {
 
       const responseA = await client.waitFor(responseForId("worker-a"));
       const responseB = await client.waitFor(responseForId("worker-b"));
-      expect((responseA.result as Record<string, unknown>).artifacts).toEqual([artifactA]);
-      expect((responseB.result as Record<string, unknown>).artifacts).toEqual([artifactB]);
+      assert.deepEqual((responseA.result as Record<string, unknown>).artifacts, [artifactA]);
+      assert.deepEqual((responseB.result as Record<string, unknown>).artifacts, [artifactB]);
     });
   });
 
@@ -358,11 +357,11 @@ describe("run_worker_loop and full-duplex tool callbacks", () => {
         },
       });
       const response = await client.waitFor(responseForId(requestId));
-      expect(response.result).toMatchObject({
-        status: "error",
-        artifacts: [],
-        error: { code: "tool_error", retryable: false },
-      });
+      const rejected = response.result as ToolResult;
+      assert.equal(rejected.status, "error");
+      assert.deepEqual(rejected.artifacts, []);
+      assert.equal(rejected.error?.code, "tool_error");
+      assert.equal(rejected.error?.retryable, false);
     });
   });
 
@@ -389,13 +388,12 @@ describe("run_worker_loop and full-duplex tool callbacks", () => {
         },
       });
       const cancelResponse = await client.waitFor(responseForId(cancelId));
-      expect(cancelResponse.result).toEqual({ status: "cancelled", artifacts: [] });
+      assert.deepEqual(cancelResponse.result, { status: "cancelled", artifacts: [] });
 
       const workerResponse = await client.waitFor(responseForId(workerId));
-      expect((workerResponse.result as Record<string, unknown>).terminal).toMatchObject({
-        status: "cancelled",
-        reason: "operator stopped the run",
-      });
+      const terminal = (workerResponse.result as RunWorkerResult).terminal;
+      assert.equal(terminal.status, "cancelled");
+      assert.equal(terminal.reason, "operator stopped the run");
     });
   });
 
@@ -408,8 +406,8 @@ describe("run_worker_loop and full-duplex tool callbacks", () => {
       }));
       await client.waitFor((message) => message.method === "tool_call");
       const response = await client.waitFor(responseForId(workerId), 2000);
-      expect(response.result).toBeUndefined();
-      expect(response.error).toEqual({
+      assert.equal(response.result, undefined);
+      assert.deepEqual(response.error, {
         code: "deadline_exceeded",
         message: "bridge deadline elapsed",
         retryable: false,
@@ -421,7 +419,7 @@ describe("run_worker_loop and full-duplex tool callbacks", () => {
         const params = message.params as Record<string, unknown>;
         return (params.context as Record<string, unknown>).request_id === workerId;
       });
-      expect(terminalEvents).toEqual([]);
+      assert.deepEqual(terminalEvents, []);
     });
   });
 
@@ -443,19 +441,20 @@ describe("run_worker_loop and full-duplex tool callbacks", () => {
         },
       });
       const response = await client.waitFor(responseForId(workerId));
-      expect(response.result).toBeUndefined();
-      expect(response.error).toEqual({
+      assert.equal(response.result, undefined);
+      assert.deepEqual(response.error, {
         code: "deadline_exceeded",
         message: "bridge deadline elapsed",
         retryable: false,
       });
-      expect(client.messages.filter((message) => {
+      const terminalEvents = client.messages.filter((message) => {
         if (message.method !== "terminal") {
           return false;
         }
         const params = message.params as Record<string, unknown>;
         return (params.context as Record<string, unknown>).request_id === workerId;
-      })).toEqual([]);
+      });
+      assert.deepEqual(terminalEvents, []);
     });
   });
 });
@@ -465,7 +464,7 @@ describe("framing and lifecycle", () => {
     await withClient(async (client) => {
       client.sendRaw("{not-json");
       const parseError = await client.waitFor((message) => message.id === null && "error" in message);
-      expect(parseError.error).toEqual({
+      assert.deepEqual(parseError.error, {
         code: "protocol_error",
         message: "invalid JSON frame",
         retryable: false,
@@ -478,7 +477,7 @@ describe("framing and lifecycle", () => {
         output_schema: { type: "object" },
       }));
       const response = await client.waitFor(responseForId(requestId));
-      expect((response.result as Record<string, unknown>).terminal).toEqual({
+      assert.deepEqual((response.result as Record<string, unknown>).terminal, {
         status: "completed",
       });
     });
@@ -493,7 +492,7 @@ describe("framing and lifecycle", () => {
         output_schema: { type: "object" },
       }));
       const response = await client.waitFor(responseForId(requestId));
-      expect(response.error).toEqual({
+      assert.deepEqual(response.error, {
         code: "deadline_exceeded",
         message: "bridge deadline elapsed",
         retryable: false,
@@ -516,16 +515,16 @@ describe("framing and lifecycle", () => {
         output_schema: { type: "object" },
       }));
       const response = await client.waitFor(responseForId(requestId));
-      expect(response.result).toBeDefined();
-      expect(client.rawStderr).toContain("ignored inbound notification");
+      assert.notEqual(response.result, undefined);
+      assert.ok(client.rawStderr.includes("ignored inbound notification"));
 
       const lines = client.rawStdout.trim().split(/\r?\n/u);
-      expect(lines.length).toBeGreaterThan(0);
+      assert.ok(lines.length > 0);
       for (const line of lines) {
         const parsed = JSON.parse(line) as Record<string, unknown>;
-        expect(parsed.jsonrpc).toBe("2.0");
+        assert.equal(parsed.jsonrpc, "2.0");
       }
-      expect(client.rawStdout).not.toContain("ignored inbound notification");
+      assert.ok(!client.rawStdout.includes("ignored inbound notification"));
     } finally {
       await client.dispose();
     }
@@ -541,11 +540,10 @@ describe("framing and lifecycle", () => {
       await client.waitFor((message) => message.method === "tool_call");
       await client.endInput();
       const exit = await client.waitForExit(2000);
-      expect(exit).toEqual({ code: 0, signal: null });
+      assert.deepEqual(exit, { code: 0, signal: null });
       const response = client.messages.find((message) => message.id === "worker-eof" && !message.method);
-      expect((response?.result as Record<string, unknown>).terminal).toMatchObject({
-        status: "cancelled",
-      });
+      assert.ok(response);
+      assert.equal((response.result as RunWorkerResult).terminal.status, "cancelled");
     } finally {
       await client.dispose();
     }
@@ -562,10 +560,10 @@ describe("framing and lifecycle", () => {
       }));
       await client.endInput();
       const exit = await client.waitForExit(2000);
-      expect(exit).toEqual({ code: 0, signal: null });
+      assert.deepEqual(exit, { code: 0, signal: null });
       const response = client.messages.find((message) => message.id === requestId);
-      expect(response).toBeDefined();
-      expect((response?.result as Record<string, unknown>).data).toEqual({ ready: true });
+      assert.notEqual(response, undefined);
+      assert.deepEqual((response?.result as Record<string, unknown>).data, { ready: true });
     } finally {
       await client.dispose();
     }

@@ -6,11 +6,15 @@ only to `stderr`.
 
 ## Run
 
+From the package directory, install the locked development dependencies and run the checks.
+
 ```powershell
-bun run src/main.ts
+bun install --frozen-lockfile
 bun run typecheck
 bun test
 ```
+
+The strict TypeScript check covers both `src/` and `test/`. Bun runs the tests using its support for `node:test` and `node:assert/strict`. Start the stdio subprocess with `bun run src/main.ts`.
 
 The process handles these host requests:
 
