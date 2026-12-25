@@ -3,7 +3,7 @@ import type { LLMProfile } from '../types/aporia';
 const configuredMask = '••••••';
 
 export function maskApiKey(value?: string): string {
-  return value?.trim() ? configuredMask : '';
+  return typeof value === 'string' && value.trim() ? configuredMask : '';
 }
 
 type DirectFields = Omit<LLMProfile, 'api_key_masked' | 'last_error' | 'base_url'>;
@@ -21,7 +21,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 // Public settings expose the address and path. Userinfo, query and fragment can carry keys.
-export function publicProviderBaseURL(value: string): string {
+export function publicProviderBaseURL(value: unknown): string {
+  if (typeof value !== 'string') return '';
   const path = value.trim().split(/[?#]/u, 1)[0];
   if (!path) return '';
   try {

@@ -21,6 +21,8 @@ test('provider metadata discards credential carriers and keeps ordinary settings
     expect(Object.hasOwn(safe, field)).toBe(false);
   }
   expect(publicProviderBaseURL('/proxy/v1')).toBe('/proxy/v1');
+  expect(publicProviderBaseURL(undefined)).toBe('');
+  expect(publicProviderBaseURL({ credential: marker })).toBe('');
   expect(publicProviderBaseURL('//u:' + marker + '@example.invalid/local?key=' + marker)).toBe('//example.invalid/local');
   expect(publicProviderProfile({ ...incoming, model: { private: marker } }).model).toBeUndefined();
   for (const key of ['x', 'xy', '1234567890', marker]) expect(maskApiKey(key)).toBe('••••••');
