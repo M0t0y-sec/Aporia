@@ -1,0 +1,146 @@
+{
+  "schema_version": "aporia.benchmark.v0.1",
+  "network": "disabled",
+  "tool_execution": "denied",
+  "scenarios": [
+    {
+      "scenario_id": "structured_planner_ok",
+      "run_id": "bench-structured-001",
+      "epoch": 0,
+      "mode": "complete_structured",
+      "request_fixture": "contracts/fixtures/complete-structured.request.json",
+      "expected_terminal": "completed",
+      "expected_event_types": [
+        "bridge.response"
+      ],
+      "verified_count": 0
+    },
+    {
+      "scenario_id": "worker_no_tool",
+      "run_id": "bench-worker-no-tool-001",
+      "epoch": 0,
+      "mode": "run_worker_loop",
+      "tools": [],
+      "expected_terminal": "completed",
+      "expected_event_types": [
+        "bridge.worker_delta",
+        "bridge.usage",
+        "bridge.terminal",
+        "bridge.response"
+      ],
+      "verified_count": 0
+    },
+    {
+      "scenario_id": "worker_tool_denied",
+      "run_id": "bench-worker-denied-001",
+      "epoch": 0,
+      "mode": "run_worker_loop",
+      "tools": [
+        "synthetic_read"
+      ],
+      "expected_terminal": "failed",
+      "expected_tool_result": "tool_error",
+      "expected_event_types": [
+        "bridge.tool_call_denied",
+        "bridge.tool_result",
+        "bridge.terminal",
+        "bridge.response"
+      ],
+      "verified_count": 0
+    },
+    {
+      "scenario_id": "worker_tool_artifact",
+      "run_id": "bench-worker-artifact-001",
+      "epoch": 0,
+      "mode": "run_worker_loop",
+      "tools": [
+        "synthetic_fixture_read"
+      ],
+      "expected_terminal": "failed",
+      "artifact_preview_max_bytes": 4096,
+      "require_artifact_hash": true,
+      "verified_count": 0
+    },
+    {
+      "scenario_id": "deadline_pending_callback",
+      "run_id": "bench-deadline-001",
+      "epoch": 0,
+      "mode": "run_worker_loop",
+      "deadline_ms": 80,
+      "expected_terminal": "deadline_exceeded",
+      "pending_map_after_run": 0,
+      "verified_count": 0
+    },
+    {
+      "scenario_id": "operator_cancel",
+      "run_id": "bench-cancel-001",
+      "epoch": 0,
+      "mode": "run_worker_loop",
+      "cancel_requested": true,
+      "expected_terminal": "cancelled",
+      "verified_count": 0
+    },
+    {
+      "scenario_id": "stdin_eof",
+      "run_id": "bench-eof-001",
+      "epoch": 0,
+      "mode": "run_worker_loop",
+      "close_stdin_on_callback": true,
+      "expected_terminal": "cancelled",
+      "expected_process_exit": 0,
+      "stdout_protocol_only": true,
+      "verified_count": 0
+    },
+    {
+      "scenario_id": "malformed_frame",
+      "run_id": "bench-malformed-001",
+      "epoch": 0,
+      "mode": "raw_frame",
+      "raw_frame": "not-json",
+      "expected_error": "protocol_error",
+      "expected_persisted_events": 0,
+      "verified_count": 0
+    },
+    {
+      "scenario_id": "cross_run_frame",
+      "run_id": "bench-cross-run-001",
+      "epoch": 0,
+      "mode": "notification",
+      "notification_run_id": "other-run",
+      "expected_error": "context_mismatch",
+      "expected_persisted_events": 0,
+      "verified_count": 0
+    },
+    {
+      "scenario_id": "idempotent_replay",
+      "run_id": "bench-replay-001",
+      "epoch": 0,
+      "mode": "event_replay",
+      "event_id": "event-fixed-001",
+      "replay": "same_payload",
+      "expected_inserted_events": 1,
+      "expected_duplicate_events": 1,
+      "verified_count": 0
+    },
+    {
+      "scenario_id": "event_conflict",
+      "run_id": "bench-conflict-001",
+      "epoch": 0,
+      "mode": "event_replay",
+      "event_id": "event-fixed-002",
+      "replay": "different_payload",
+      "expected_conflict_events": 1,
+      "original_event_unchanged": true,
+      "verified_count": 0
+    },
+    {
+      "scenario_id": "artifact_orphan_cleanup",
+      "run_id": "bench-artifact-cleanup-001",
+      "epoch": 0,
+      "mode": "artifact_lifecycle",
+      "expected_orphan_removed": 1,
+      "expected_referenced_kept": 1,
+      "verified_count": 0
+    }
+  ]
+}

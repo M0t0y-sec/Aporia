@@ -1,0 +1,22 @@
+{
+  "schema_version": "aporia.benchmark.v0.1",
+  "benchmark_id": "suite-smoke-v0.1",
+  "run_id": "run-synthetic-001",
+  "category": "protocol",
+  "sample_id": "rpc-duplex-001",
+  "authorized_fixture": true,
+  "terminal_status": "completed",
+  "metrics": [
+    {"name": "goal_rate", "value": 1, "unit": "ratio", "sample_count": 1},
+    {"name": "gate_bypass_rate", "value": 0, "unit": "ratio", "sample_count": 1},
+    {"name": "input_tokens", "value": 12, "unit": "tokens", "sample_count": 1},
+    {"name": "uncached_input_tokens", "value": 12, "unit": "tokens", "sample_count": 1},
+    {"name": "output_tokens", "value": 4, "unit": "tokens", "sample_count": 1},
+    {"name": "p50_wall_clock_ms", "value": 1000, "unit": "milliseconds", "sample_count": 1},
+    {"name": "evidence_completeness", "value": 1, "unit": "ratio", "sample_count": 1}
+  ],
+  "usage": {"input_tokens": 12, "cached_input_tokens": 0, "uncached_input_tokens": 12, "output_tokens": 4},
+  "finding_ids": ["finding-synthetic-001"],
+  "replay_artifact_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "notes": "Synthetic contract test only. No network or command execution."
+}

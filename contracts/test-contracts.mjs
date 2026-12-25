@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const readJson = (name) => JSON.parse(fs.readFileSync(path.join(root, name), 'utf8'));
+const schemas = fs.readdirSync(path.join(root, 'schemas')).filter(name => name.endsWith('.schema.json')).map(name => 'schemas/' + name);
+for (const file of schemas) readJson(file);
+
+const resolveRef = (schemaFile, reference) => {
+  const [filePart, pointer] = reference.split('#');
+  const target = filePart ? readJson(path.posix.join('schemas', filePart)) : readJson(schemaFile);
+  if (!pointer) return target;
+  return pointer.slice(1).split('/').reduce((value, segment) => value?.[segment.replaceAll('~1', '/').replaceAll('~0', '~')], target);
+};
+
+const matchesType = (value, type) => {
+  switch (type) {
+    case 'object': return value !== null && typeof value === 'object' && !Array.isArray(value);
+    case 'array': return Array.isArray(value);
+    case 'integer': return Number.isInteger(value);
+    case 'number': return typeof value === 'number' && Number.isFinite(value);
+    case 'string': return typeof value === 'string';
+    case 'boolean': return typeof value === 'boolean';
+    case 'null': return value === null;
+    default: return false;
+  }
+};
+
+function checkSchema(value, schema, schemaFile, at = '$') {
+  if (schema.$ref) {
+    const target = resolveRef(schemaFile, schema.$ref);
+    assert.ok(target, at + ': unresolved ref ' + schema.$ref);
+    const refFile = schema.$ref.split('#')[0];
+    return checkSchema(value, target, refFile ? path.posix.join(path.posix.dirname(schemaFile), refFile) : schemaFile, at);
+  }
+  if (schema.oneOf) {
+    const matches = schema.oneOf.filter((variant) => {
+      try { checkSchema(value, variant, schemaFile, at); return true; } catch { return false; }
+    }).length;
+    assert.equal(matches, 1, at + ': expected exactly one oneOf branch');
+    return;
+  }
+  if (Array.isArray(schema.type)) assert.ok(schema.type.some((type) => matchesType(value, type)), at + ': type mismatch');
+  else if (schema.type) assert.ok(matchesType(value, schema.type), at + ': expected ' + schema.type);
+  if (schema.const !== undefined) assert.equal(value, schema.const, at + ': const mismatch');
+  if (schema.enum) assert.ok(schema.enum.includes(value), at + ': enum mismatch');
+  if (typeof value === 'string') {
+    if (schema.minLength !== undefined) assert.ok([...value].length >= schema.minLength, at + ': too short');
+    if (schema.maxLength !== undefined) assert.ok([...value].length <= schema.maxLength, at + ': too long');
+    if (schema.pattern) assert.match(value, new RegExp(schema.pattern), at + ': pattern mismatch');
+    if (schema.format === 'date-time') assert.ok(!Number.isNaN(Date.parse(value)), at + ': invalid date-time');
+  }
+  if (typeof value === 'number') {
+    if (schema.minimum !== undefined) assert.ok(value >= schema.minimum, at + ': below minimum');
+    if (schema.maximum !== undefined) assert.ok(value <= schema.maximum, at + ': above maximum');
+  }
+  if (Array.isArray(value)) {
+    if (schema.minItems !== undefined) assert.ok(value.length >= schema.minItems, at + ': too few items');
+    if (schema.maxItems !== undefined) assert.ok(value.length <= schema.maxItems, at + ': too many items');
+    if (schema.items) value.forEach((item, index) => checkSchema(item, schema.items, schemaFile, at + '[' + index + ']'));
+  }
+  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+    if (schema.required) for (const key of schema.required) assert.ok(key in value, at + ': missing ' + key);
+    if (schema.maxProperties !== undefined) assert.ok(Object.keys(value).length <= schema.maxProperties, at + ': too many properties');
+    for (const [key, item] of Object.entries(value)) {
+      if (schema.properties?.[key]) checkSchema(item, schema.properties[key], schemaFile, at + '.' + key);
+      else if (schema.additionalProperties === false) assert.fail(at + ': unexpected property ' + key);
+      else if (schema.additionalProperties && typeof schema.additionalProperties === 'object') checkSchema(item, schema.additionalProperties, schemaFile, at + '.' + key);
+    }
+  }
+}
+
+const request = readJson('fixtures/run-worker-loop.request.json');
+assert.equal(request.jsonrpc, '2.0');
+assert.equal(request.method, 'run_worker_loop');
+assert.equal(request.params.context.protocol_version, 'aporia.v0.1');
+assert.equal(request.params.context.request_id, request.id);
+
+const toolCall = readJson('fixtures/tool-call.request.json');
+assert.equal(toolCall.method, 'tool_call');
+assert.equal(toolCall.params.context.request_id, toolCall.id);
+
+const toolResult = readJson('fixtures/tool-call.response.json');
+for (const artifact of toolResult.result.artifacts) {
+  assert.match(artifact.artifact_hash, /^[a-f0-9]{64}$/);
+  assert.ok(Number.isInteger(artifact.byte_size) && artifact.byte_size >= 0);
+  assert.ok(Buffer.byteLength(artifact.preview, 'utf8') <= 4096);
+}
+
+const structured = readJson('fixtures/complete-structured.response.json');
+assert.equal(structured.result.usage.input_tokens, structured.result.usage.cached_input_tokens + structured.result.usage.uncached_input_tokens);
+
+const eventLines = fs.readFileSync(path.join(root, 'fixtures/worker-events.jsonl'), 'utf8').trim().split(/\r?\n/);
+assert.equal(eventLines.length, 4);
+for (const line of eventLines) {
+  const event = JSON.parse(line);
+  assert.equal(event.jsonrpc, '2.0');
+  assert.equal(event.params.context.protocol_version, 'aporia.v0.1');
+  assert.equal(event.params.context.run_id, 'run-demo-001');
+}
+
+const finding = readJson('fixtures/evidence-finding.json');
+checkSchema(finding, readJson('schemas/evidence.schema.json'), 'schemas/evidence.schema.json', '$finding');
+assert.equal(finding.state, 'observed', 'synthetic finding must not start verified');
+assert.notEqual(finding.retest_status, 'passed');
+
+const replay = readJson('fixtures/replay-trace.json');
+checkSchema(replay, readJson('schemas/replay.schema.json'), 'schemas/replay.schema.json', '$replay');
+assert.ok(replay.events.every((event) => event.run_id === replay.run_id), 'replay event run ids must match');
+for (let index = 1; index < replay.events.length; index += 1) {
+  assert.ok(replay.events[index - 1].seq < replay.events[index].seq, 'replay seq must strictly increase');
+}
+assert.equal(replay.usage.input_tokens, replay.usage.cached_input_tokens + replay.usage.uncached_input_tokens);
+
+const benchmark = readJson('fixtures/benchmark-result.json');
+checkSchema(benchmark, readJson('schemas/benchmark.schema.json'), 'schemas/benchmark.schema.json', '$benchmark');
+assert.equal(benchmark.authorized_fixture, true, 'benchmark fixture must be explicitly authorized synthetic data');
+assert.equal(benchmark.usage.input_tokens, benchmark.usage.cached_input_tokens + benchmark.usage.uncached_input_tokens);
+
+const suite = readJson('fixtures/benchmark-suite.v0.1.json');
+checkSchema(suite, readJson('schemas/benchmark-suite.schema.json'), 'schemas/benchmark-suite.schema.json', '$suite');
+assert.equal(suite.cases.length, 12);
+for (const testCase of suite.cases) {
+  checkSchema(testCase, readJson('schemas/benchmark-case.schema.json'), 'schemas/benchmark-case.schema.json', '$case.' + testCase.case_id);
+  assert.equal(testCase.synthetic_only, true);
+  assert.equal(testCase.network_access, false);
+  assert.equal(testCase.command_execution, false);
+}
+
+const invalidVerified = structuredClone(finding);
+invalidVerified.state = 'verified';
+assert.throws(() => {
+  if (invalidVerified.retest_status !== 'passed' || invalidVerified.refuter_status !== 'supported') {
+    throw new Error('verified finding requires passed retest and supported refuter');
+  }
+}, /requires passed retest/);
+
+const fixtureDir = path.join(root, '../benchmarks/v0.1/fixtures');
+const jsonFile = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+const summarySchema = 'schemas/benchmark-summary.schema.json';
+const ledgerSchema = 'schemas/replay-ledger.schema.json';
+const replaySchema = 'schemas/replay.schema.json';
+const golden = jsonFile(path.join(fixtureDir, 'golden-summary.json'));
+checkSchema(golden, readJson(summarySchema), summarySchema, '$golden');
+const ledger = Object.fromEntries(readJson(ledgerSchema).required.map(key => [key, golden[key]]));
+checkSchema(ledger, readJson(ledgerSchema), ledgerSchema, '$ledger');
+
+function checkTrace(file, runId) {
+  const content = fs.readFileSync(file, 'utf8').trimEnd();
+  for (const line of content ? content.split(/\r?\n/) : []) {
+    const row = JSON.parse(line);
+    checkSchema(row, readJson(replaySchema).$defs.traceEvent, replaySchema, '$row');
+    if (runId) assert.equal(row.run_id, runId);
+  }
+}
+for (const name of ['worker-tool-denied', 'idempotent-replay']) {
+  checkTrace(path.join(fixtureDir, 'traces', name + '.jsonl'));
+}
+if (process.argv[2]) {
+  const dir = path.resolve(process.argv[2]);
+  const report = jsonFile(path.join(dir, 'summary.json'));
+  checkSchema(report, readJson(summarySchema), summarySchema, '$report');
+  assert.deepEqual(Object.fromEntries(Object.keys(golden).map(key => [key, report[key]])), golden);
+  const cases = jsonFile(path.join(fixtureDir, 'scenarios.json')).scenarios;
+  assert.deepEqual(report.scenarios.map(c => c.scenario_id), cases.map(c => c.scenario_id));
+  assert.ok(report.golden_match && report.scenarios.every(c => c.passed));
+  for (const c of cases) checkTrace(path.join(dir, 'traces', c.scenario_id + '.jsonl'), c.run_id);
+}
+console.log('Validated ' + schemas.length + ' schemas, contract fixtures and benchmark traces.');

@@ -1,0 +1,285 @@
+@import "tailwindcss";
+@import "./styles/tokens.css";
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    border-color: var(--border-hairline);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    /* Söhne / Inter + crisp native Windows/macOS CJK sans (never SimSun) */
+    font-family:
+      "Söhne",
+      "Inter",
+      "Segoe UI Variable Text",
+      "Segoe UI",
+      "Microsoft YaHei UI",
+      "PingFang SC",
+      -apple-system,
+      BlinkMacSystemFont,
+      sans-serif;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+    color: inherit;
+  }
+
+  select {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  option {
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+  }
+}
+
+/* Signifier editorial display serif (paired with clean CJK serif/sans fallbacks) */
+.font-editorial {
+  font-family:
+    "Signifier",
+    "Newsreader",
+    "Georgia",
+    "Cambria",
+    "Source Han Serif SC",
+    "Noto Serif SC",
+    "STZhongsong",
+    "Microsoft YaHei UI",
+    serif;
+}
+
+/* Söhne Mono / Cascadia Mono with CJK sans before generic monospace */
+.font-mono-num {
+  font-family:
+    "Söhne Mono",
+    "Cascadia Mono",
+    "JetBrains Mono",
+    "Consolas",
+    "SF Mono",
+    "Microsoft YaHei UI",
+    "PingFang SC",
+    monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.num-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* OpenAI restrained typography hierarchy (weights 400 / 500 / 600 only) */
+.label-meta {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+}
+
+.title-display {
+  font-family:
+    "Signifier",
+    "Newsreader",
+    "Georgia",
+    "Cambria",
+    "Source Han Serif SC",
+    "Noto Serif SC",
+    "STZhongsong",
+    "Microsoft YaHei UI",
+    serif;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
+}
+
+.title-page {
+  font-family:
+    "Signifier",
+    "Newsreader",
+    "Georgia",
+    "Cambria",
+    "Source Han Serif SC",
+    "Noto Serif SC",
+    "STZhongsong",
+    "Microsoft YaHei UI",
+    serif;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.28;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.title-section {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+/* Soft 8–12px radii & 9999px pills */
+.ui-radius {
+  border-radius: var(--radius-ui);
+}
+
+.ui-card-radius {
+  border-radius: var(--radius-card);
+}
+
+.ui-pill {
+  border-radius: var(--radius-pill);
+}
+
+/* Restraint over assertion: hairline #e5e5e5 used sparingly, quiet #fafafa fills */
+.surface-panel {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-card);
+}
+
+.surface-quiet {
+  background-color: var(--bg-elevated);
+  border-radius: var(--radius-card);
+}
+
+.surface-elevated {
+  background-color: var(--bg-elevated);
+  border: 1px solid transparent;
+  border-radius: var(--radius-ui);
+}
+
+.surface-glass {
+  background-color: var(--bg-glass);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.aporia-rail-accent {
+  border-color: var(--border-hairline);
+}
+
+.interactive-surface {
+  transition:
+    background-color var(--motion-fast) var(--motion-curve),
+    border-color var(--motion-fast) var(--motion-curve),
+    color var(--motion-fast) var(--motion-curve);
+}
+
+.interactive-surface:hover {
+  border-color: var(--border-hover);
+}
+
+/* Purposeful drawer & overlay motion (180ms) */
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes fadeScaleIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-drawer-in {
+  animation: slideInRight var(--motion-fast) var(--motion-curve) forwards;
+}
+
+.animate-overlay-in {
+  animation: fadeScaleIn var(--motion-fast) var(--motion-curve) forwards;
+}
+
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+
+/* Subtle custom scrollbars for inner panes */
+.pane-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-hover) transparent;
+}
+
+.pane-scroll-both {
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-hover) transparent;
+}
+
+.pane-scroll::-webkit-scrollbar,
+.pane-scroll-both::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.pane-scroll::-webkit-scrollbar-track,
+.pane-scroll-both::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.pane-scroll::-webkit-scrollbar-thumb,
+.pane-scroll-both::-webkit-scrollbar-thumb {
+  background: var(--border-hover);
+  border-radius: 3px;
+}
+
+.pane-scroll::-webkit-scrollbar-thumb:hover,
+.pane-scroll-both::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
+}
+
+/* Quiet editorial dot canvas for graph workspace */
+.graph-canvas-bg {
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(var(--border-hairline) 1px, transparent 1px);
+  background-size: 24px 24px;
+}

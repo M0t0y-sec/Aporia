@@ -1,0 +1,35 @@
+{
+  "schema_version": "aporia.replay.v0.1",
+  "run_id": "run-synthetic-001",
+  "benchmark_id": "suite-smoke-v0.1",
+  "started_at": "2026-12-25T00:00:00Z",
+  "finished_at": "2026-12-25T00:00:01Z",
+  "events": [
+    {
+      "seq": 1,
+      "event_id": "event-synthetic-001",
+      "run_id": "run-synthetic-001",
+      "epoch": 0,
+      "actor": "benchmark",
+      "event_type": "fixture.loaded",
+      "created_at": "2026-12-25T00:00:00Z",
+      "payload_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "payload_bytes": 48,
+      "summary": "Loaded inert synthetic fixture.",
+      "artifact_refs": [
+        {
+          "artifact_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "byte_size": 48,
+          "preview": "synthetic fixture marker",
+          "media_type": "text/plain",
+          "redaction_state": "redacted"
+        }
+      ],
+      "usage": {"input_tokens": 0, "cached_input_tokens": 0, "uncached_input_tokens": 0, "output_tokens": 0},
+      "duration_ms": 1
+    }
+  ],
+  "usage": {"input_tokens": 12, "cached_input_tokens": 0, "uncached_input_tokens": 12, "output_tokens": 4},
+  "terminal_status": "completed",
+  "error": null
+}

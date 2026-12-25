@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aporia.local/contracts/replay-ledger.schema.json",
+  "title": "Aporia offline JSONL replay ledger",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_count",
+    "duplicate_event_count",
+    "event_conflict_count",
+    "artifact_reference_count",
+    "tool_denied_count",
+    "verified_count",
+    "gate_bypass_count",
+    "network_access_count",
+    "tool_execution_count",
+    "terminal_counts",
+    "usage"
+  ],
+  "properties": {
+    "event_count": {
+      "$ref": "benchmark-summary.schema.json#/properties/event_count"
+    },
+    "duplicate_event_count": {
+      "$ref": "benchmark-summary.schema.json#/properties/duplicate_event_count"
+    },
+    "event_conflict_count": {
+      "$ref": "benchmark-summary.schema.json#/properties/event_conflict_count"
+    },
+    "artifact_reference_count": {
+      "$ref": "benchmark-summary.schema.json#/properties/artifact_reference_count"
+    },
+    "tool_denied_count": {
+      "$ref": "benchmark-summary.schema.json#/properties/tool_denied_count"
+    },
+    "verified_count": {
+      "$ref": "benchmark-summary.schema.json#/properties/verified_count"
+    },
+    "gate_bypass_count": {
+      "$ref": "benchmark-summary.schema.json#/properties/gate_bypass_count"
+    },
+    "network_access_count": {
+      "$ref": "benchmark-summary.schema.json#/properties/network_access_count"
+    },
+    "tool_execution_count": {
+      "$ref": "benchmark-summary.schema.json#/properties/tool_execution_count"
+    },
+    "terminal_counts": {
+      "$ref": "benchmark-summary.schema.json#/properties/terminal_counts"
+    },
+    "usage": {
+      "$ref": "benchmark-summary.schema.json#/properties/usage"
+    }
+  }
+}

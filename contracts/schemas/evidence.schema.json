@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aporia.local/contracts/evidence.schema.json",
+  "title": "Aporia benchmark evidence contracts",
+  "$defs": {
+    "syntheticGateDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "reason"],
+      "properties": {
+        "state": {"enum": ["proposed", "artifact_checked", "retest_pending", "needs_human"]},
+        "reason": {"enum": ["fixture_received", "worker_promotion_denied", "artifact_verified", "manual_review_required", "incomplete_fixture", "cleanup_missing", "stateful_fixture"]}
+      }
+    },
+    "evidenceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "artifact_ids", "note"],
+      "properties": {
+        "kind": {"type": "string", "enum": ["http_pair", "cli_trace", "code_flow", "crash_dump", "browser_trace", "synthetic_fixture"]},
+        "artifact_ids": {"type": "array", "items": {"type": "string", "pattern": "^[a-f0-9]{64}$"}, "maxItems": 32},
+        "offset": {"type": "object", "additionalProperties": false, "properties": {"start": {"type": "integer", "minimum": 0}, "end": {"type": "integer", "minimum": 0}}},
+        "note": {"type": "string", "maxLength": 2048}
+      }
+    },
+    "reproductionSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "preconditions", "success_criteria", "timeout_ms"],
+      "properties": {
+        "mode": {"type": "string", "enum": ["read_only", "idempotent", "stateful_mutating", "manual"]},
+        "command": {"type": ["string", "null"], "maxLength": 8192},
+        "preconditions": {"type": "array", "items": {"type": "string", "maxLength": 1024}, "maxItems": 32},
+        "cleanup": {"type": ["string", "null"], "maxLength": 8192},
+        "success_criteria": {"type": "array", "items": {"type": "string", "maxLength": 1024}, "minItems": 1, "maxItems": 32},
+        "timeout_ms": {"type": "integer", "minimum": 1, "maximum": 3600000}
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["finding_id", "vuln_class", "severity", "asset_id", "hypothesis_id", "evidence_refs", "reproduction_spec", "verification_level", "retest_status", "refuter_status", "state"],
+  "properties": {
+    "finding_id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"},
+    "vuln_class": {"type": "string", "minLength": 1, "maxLength": 128},
+    "severity": {"type": "string", "enum": ["info", "low", "medium", "high", "critical"]},
+    "asset_id": {"type": "string", "minLength": 1, "maxLength": 256},
+    "hypothesis_id": {"type": "string", "minLength": 1, "maxLength": 256},
+    "evidence_refs": {"type": "array", "items": {"$ref": "#/$defs/evidenceRef"}, "minItems": 1, "maxItems": 64},
+    "reproduction_spec": {"$ref": "#/$defs/reproductionSpec"},
+    "verification_level": {"type": "integer", "minimum": 0, "maximum": 4},
+    "retest_status": {"type": "string", "enum": ["pending", "passed", "failed", "needs_human"]},
+    "refuter_status": {"type": "string", "enum": ["pending", "supported", "refuted"]},
+    "state": {"type": "string", "enum": ["hypothesis", "observed", "verified", "refuted"]},
+    "verified_at": {"type": ["string", "null"], "format": "date-time"}
+  }
+}

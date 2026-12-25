@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aporia.local/contracts/common.schema.json",
+  "title": "Aporia v0.1 common contract definitions",
+  "$defs": {
+    "protocolVersion": {
+      "type": "string",
+      "const": "aporia.v0.1"
+    },
+    "requestId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+    },
+    "runId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+    },
+    "epoch": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "deadlineMs": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "cancel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requested"],
+      "properties": {
+        "requested": {"type": "boolean"},
+        "reason": {"type": "string", "maxLength": 512}
+      }
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocol_version", "request_id", "run_id", "epoch", "deadline_ms", "cancel"],
+      "properties": {
+        "protocol_version": {"$ref": "#/$defs/protocolVersion"},
+        "request_id": {"$ref": "#/$defs/requestId"},
+        "run_id": {"$ref": "#/$defs/runId"},
+        "epoch": {"$ref": "#/$defs/epoch"},
+        "deadline_ms": {"$ref": "#/$defs/deadlineMs"},
+        "cancel": {"$ref": "#/$defs/cancel"}
+      }
+    },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input_tokens", "cached_input_tokens", "uncached_input_tokens", "output_tokens"],
+      "properties": {
+        "input_tokens": {"type": "integer", "minimum": 0},
+        "cached_input_tokens": {"type": "integer", "minimum": 0},
+        "uncached_input_tokens": {"type": "integer", "minimum": 0},
+        "output_tokens": {"type": "integer", "minimum": 0}
+      }
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message", "retryable"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": ["protocol_error", "model_error", "tool_error", "cancelled", "deadline_exceeded", "internal_error"]
+        },
+        "message": {"type": "string", "minLength": 1, "maxLength": 2048},
+        "retryable": {"type": "boolean"},
+        "details": {"type": "object", "maxProperties": 32}
+      }
+    },
+    "terminal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["completed", "failed", "cancelled", "deadline_exceeded"]
+        },
+        "reason": {"type": "string", "maxLength": 1024}
+      }
+    },
+    "smallSummary": {
+      "type": "string",
+      "maxLength": 4096
+    }
+  }
+}

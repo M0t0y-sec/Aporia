@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aporia.local/contracts/rpc.schema.json",
+  "title": "Aporia v0.1 full-duplex JSON-RPC messages",
+  "description": "Line-delimited JSON-RPC 2.0. stdout is protocol-only and stderr is diagnostics-only.",
+  "$defs": {
+    "context": {"$ref": "common.schema.json#/$defs/context"},
+    "usage": {"$ref": "common.schema.json#/$defs/usage"},
+    "error": {"$ref": "common.schema.json#/$defs/error"},
+    "terminal": {"$ref": "common.schema.json#/$defs/terminal"},
+    "artifact": {"$ref": "artifact.schema.json"},
+    "toolCallParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["context", "tool_name", "arguments"],
+      "properties": {
+        "context": {"$ref": "#/$defs/context"},
+        "tool_name": {"type": "string", "minLength": 1, "maxLength": 128},
+        "arguments": {"type": "object"},
+        "attempt": {"type": "integer", "minimum": 1}
+      }
+    },
+    "toolResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "artifacts"],
+      "properties": {
+        "status": {"type": "string", "enum": ["ok", "error", "cancelled", "deadline_exceeded"]},
+        "summary": {"type": "string", "maxLength": 4096},
+        "artifacts": {"type": "array", "items": {"$ref": "#/$defs/artifact"}, "maxItems": 128},
+        "error": {"$ref": "#/$defs/error"},
+        "usage": {"$ref": "#/$defs/usage"}
+      }
+    },
+    "runWorkerParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["context", "prompt", "tools"],
+      "properties": {
+        "context": {"$ref": "#/$defs/context"},
+        "prompt": {"type": "string", "minLength": 1, "maxLength": 131072},
+        "model": {"type": "string", "maxLength": 256},
+        "tools": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 128}, "maxItems": 256},
+        "session_id": {"type": "string", "maxLength": 256}
+      }
+    },
+    "completeStructuredParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["context", "role", "input", "output_schema"],
+      "properties": {
+        "context": {"$ref": "#/$defs/context"},
+        "role": {"type": "string", "enum": ["planner", "extractor", "supervisor", "refuter"]},
+        "input": {"type": "object"},
+        "output_schema": {"type": "object", "maxProperties": 128},
+        "model": {"type": "string", "maxLength": 256}
+      }
+    },
+    "cancelParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["context"],
+      "properties": {"context": {"$ref": "#/$defs/context"}}
+    },
+    "runWorkerResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["terminal", "artifacts", "usage"],
+      "properties": {
+        "terminal": {"$ref": "#/$defs/terminal"},
+        "summary": {"type": "string", "maxLength": 4096},
+        "artifacts": {"type": "array", "items": {"$ref": "#/$defs/artifact"}, "maxItems": 128},
+        "usage": {"$ref": "#/$defs/usage"}
+      }
+    },
+    "structuredResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["terminal", "data", "usage"],
+      "properties": {
+        "terminal": {"$ref": "#/$defs/terminal"},
+        "data": {"type": "object", "maxProperties": 256},
+        "usage": {"$ref": "#/$defs/usage"}
+      }
+    },
+    "eventBase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["jsonrpc", "method", "params"],
+      "properties": {
+        "jsonrpc": {"const": "2.0"},
+        "method": {"type": "string"},
+        "params": {"type": "object"}
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "type": "object", "additionalProperties": false,
+      "required": ["jsonrpc", "id", "method", "params"],
+      "properties": {"jsonrpc": {"const": "2.0"}, "id": {"type": "string"}, "method": {"const": "run_worker_loop"}, "params": {"$ref": "#/$defs/runWorkerParams"}}
+    },
+    {
+      "type": "object", "additionalProperties": false,
+      "required": ["jsonrpc", "id", "method", "params"],
+      "properties": {"jsonrpc": {"const": "2.0"}, "id": {"type": "string"}, "method": {"const": "complete_structured"}, "params": {"$ref": "#/$defs/completeStructuredParams"}}
+    },
+    {
+      "type": "object", "additionalProperties": false,
+      "required": ["jsonrpc", "id", "method", "params"],
+      "properties": {"jsonrpc": {"const": "2.0"}, "id": {"type": "string"}, "method": {"const": "tool_call"}, "params": {"$ref": "#/$defs/toolCallParams"}}
+    },
+    {
+      "type": "object", "additionalProperties": false,
+      "required": ["jsonrpc", "id", "method", "params"],
+      "properties": {"jsonrpc": {"const": "2.0"}, "id": {"type": "string"}, "method": {"const": "cancel"}, "params": {"$ref": "#/$defs/cancelParams"}}
+    },
+    {
+      "type": "object", "additionalProperties": false,
+      "required": ["jsonrpc", "id", "result"],
+      "properties": {"jsonrpc": {"const": "2.0"}, "id": {"type": "string"}, "result": {"$ref": "#/$defs/runWorkerResult"}}
+    },
+    {
+      "type": "object", "additionalProperties": false,
+      "required": ["jsonrpc", "id", "result"],
+      "properties": {"jsonrpc": {"const": "2.0"}, "id": {"type": "string"}, "result": {"$ref": "#/$defs/structuredResult"}}
+    },
+    {
+      "type": "object", "additionalProperties": false,
+      "required": ["jsonrpc", "id", "result"],
+      "properties": {"jsonrpc": {"const": "2.0"}, "id": {"type": "string"}, "result": {"$ref": "#/$defs/toolResult"}}
+    },
+    {
+      "type": "object", "additionalProperties": false,
+      "required": ["jsonrpc", "id", "error"],
+      "properties": {"jsonrpc": {"const": "2.0"}, "id": {"type": "string"}, "error": {"$ref": "#/$defs/error"}}
+    },
+    {
+      "type": "object", "additionalProperties": false,
+      "required": ["jsonrpc", "method", "params"],
+      "properties": {"jsonrpc": {"const": "2.0"}, "method": {"enum": ["worker_delta", "tool_call_started", "tool_result", "usage", "terminal", "bridge_error"]}, "params": {"type": "object", "required": ["context"], "properties": {"context": {"$ref": "#/$defs/context"}, "delta": {"type": "string", "maxLength": 16384}, "tool_name": {"type": "string", "maxLength": 128}, "result": {"$ref": "#/$defs/toolResult"}, "usage": {"$ref": "#/$defs/usage"}, "terminal": {"$ref": "#/$defs/terminal"}, "error": {"$ref": "#/$defs/error"}}, "additionalProperties": true}}
+    }
+  ]
+}

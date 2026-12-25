@@ -1,0 +1,28 @@
+{
+  "finding_id": "finding-synthetic-001",
+  "vuln_class": "synthetic_fixture_signal",
+  "severity": "low",
+  "asset_id": "asset-synthetic-001",
+  "hypothesis_id": "hypothesis-synthetic-001",
+  "evidence_refs": [
+    {
+      "kind": "synthetic_fixture",
+      "artifact_ids": ["e5fdd797ae796601f9b684a8b370ee0df914d44d3bbdd59c24572f316ac23060"],
+      "offset": {"start": 0, "end": 48},
+      "note": "Synthetic benchmark marker in inert fixture data."
+    }
+  ],
+  "reproduction_spec": {
+    "mode": "read_only",
+    "command": null,
+    "preconditions": ["Use the bundled inert fixture only."],
+    "cleanup": null,
+    "success_criteria": ["The expected marker exists in the fixture."],
+    "timeout_ms": 1000
+  },
+  "verification_level": 2,
+  "retest_status": "pending",
+  "refuter_status": "pending",
+  "state": "observed",
+  "verified_at": null
+}

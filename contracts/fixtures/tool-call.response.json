@@ -1,0 +1,17 @@
+{
+  "jsonrpc": "2.0",
+  "id": "tool-0001",
+  "result": {
+    "status": "ok",
+    "summary": "HTTP 200 response stored as an artifact.",
+    "artifacts": [{
+      "artifact_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "byte_size": 187,
+      "preview": "HTTP/1.1 200 OK\ncontent-type: application/json\n\n{\"status\":\"ok\"}",
+      "media_type": "application/http",
+      "line_count": 4,
+      "redaction_state": "redacted"
+    }],
+    "usage": {"input_tokens": 0, "cached_input_tokens": 0, "uncached_input_tokens": 0, "output_tokens": 0}
+  }
+}

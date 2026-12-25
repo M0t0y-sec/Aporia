@@ -1,0 +1,19 @@
+{
+  "jsonrpc": "2.0",
+  "id": "rpc-0001",
+  "method": "run_worker_loop",
+  "params": {
+    "context": {
+      "protocol_version": "aporia.v0.1",
+      "request_id": "rpc-0001",
+      "run_id": "run-demo-001",
+      "epoch": 0,
+      "deadline_ms": 120000,
+      "cancel": {"requested": false}
+    },
+    "prompt": "Inspect the authorized fixture and report structured evidence.",
+    "model": "pi/default",
+    "tools": ["http_request", "shell_read"],
+    "session_id": "session-demo-001"
+  }
+}

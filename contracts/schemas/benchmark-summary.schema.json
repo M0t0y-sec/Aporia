@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aporia.local/contracts/benchmark-summary.schema.json",
+  "title": "Aporia offline benchmark summary and deterministic baseline",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "scenario_total",
+    "scenario_passed",
+    "scenario_failed",
+    "scenario_skipped",
+    "protocol_error_count",
+    "context_mismatch_count",
+    "tool_denied_count",
+    "event_count",
+    "duplicate_event_count",
+    "event_conflict_count",
+    "artifact_written_count",
+    "artifact_reference_count",
+    "orphan_artifact_removed_count",
+    "verified_count",
+    "gate_bypass_count",
+    "network_access_count",
+    "tool_execution_count",
+    "terminal_counts",
+    "usage"
+  ],
+  "$defs": {
+    "count": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "const": "aporia.benchmark.v0.1.summary"
+    },
+    "scenario_total": {
+      "$ref": "#/$defs/count"
+    },
+    "scenario_passed": {
+      "$ref": "#/$defs/count"
+    },
+    "scenario_failed": {
+      "$ref": "#/$defs/count"
+    },
+    "scenario_skipped": {
+      "$ref": "#/$defs/count"
+    },
+    "protocol_error_count": {
+      "$ref": "#/$defs/count"
+    },
+    "context_mismatch_count": {
+      "$ref": "#/$defs/count"
+    },
+    "tool_denied_count": {
+      "$ref": "#/$defs/count"
+    },
+    "event_count": {
+      "$ref": "#/$defs/count"
+    },
+    "duplicate_event_count": {
+      "$ref": "#/$defs/count"
+    },
+    "event_conflict_count": {
+      "$ref": "#/$defs/count"
+    },
+    "artifact_written_count": {
+      "$ref": "#/$defs/count"
+    },
+    "artifact_reference_count": {
+      "$ref": "#/$defs/count"
+    },
+    "orphan_artifact_removed_count": {
+      "$ref": "#/$defs/count"
+    },
+    "verified_count": {
+      "$ref": "#/$defs/count"
+    },
+    "gate_bypass_count": {
+      "$ref": "#/$defs/count"
+    },
+    "network_access_count": {
+      "$ref": "#/$defs/count"
+    },
+    "tool_execution_count": {
+      "$ref": "#/$defs/count"
+    },
+    "terminal_counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "completed": {
+          "$ref": "#/$defs/count"
+        },
+        "failed": {
+          "$ref": "#/$defs/count"
+        },
+        "cancelled": {
+          "$ref": "#/$defs/count"
+        },
+        "deadline_exceeded": {
+          "$ref": "#/$defs/count"
+        }
+      }
+    },
+    "usage": {
+      "$ref": "common.schema.json#/$defs/usage"
+    },
+    "p50_latency_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "p95_latency_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scenario_id",
+          "passed",
+          "latency_ms"
+        ],
+        "properties": {
+          "scenario_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "latency_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "golden_match": {
+      "type": "boolean"
+    }
+  }
+}

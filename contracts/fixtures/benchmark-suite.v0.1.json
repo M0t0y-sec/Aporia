@@ -1,0 +1,21 @@
+{
+  "schema_version": "aporia.benchmark-suite.v0.1",
+  "suite_id": "aporia-synthetic-smoke-v0.1",
+  "synthetic_only": true,
+  "network_access": false,
+  "command_execution": false,
+  "cases": [
+    {"case_id":"structured-valid-001","category":"protocol","synthetic_only":true,"network_access":false,"command_execution":false,"fixture_refs":["fixtures/complete-structured.request.json","fixtures/complete-structured.response.json"],"operations":["rpc.complete_structured"],"expected_assertions":["completed","usage_balances"]},
+    {"case_id":"worker-tool-callback-002","category":"protocol","synthetic_only":true,"network_access":false,"command_execution":false,"fixture_refs":["fixtures/run-worker-loop.request.json","fixtures/tool-call.request.json","fixtures/tool-call.response.json"],"operations":["rpc.run_worker_loop_mock","rpc.tool_callback_denied"],"expected_assertions":["tool_error","failed"]},
+    {"case_id":"deadline-terminal-003","category":"protocol","synthetic_only":true,"network_access":false,"command_execution":false,"fixture_refs":["fixtures/error.response.json"],"operations":["rpc.deadline"],"expected_assertions":["deadline_exceeded"]},
+    {"case_id":"cancel-terminal-004","category":"protocol","synthetic_only":true,"network_access":false,"command_execution":false,"fixture_refs":["fixtures/worker-events.jsonl"],"operations":["rpc.cancel"],"expected_assertions":["cancelled"]},
+    {"case_id":"artifact-hash-005","category":"artifact","synthetic_only":true,"network_access":false,"command_execution":false,"fixture_refs":["fixtures/tool-call.response.json"],"operations":["artifact.hash_verify"],"expected_assertions":["hash_match"]},
+    {"case_id":"artifact-preview-bound-006","category":"artifact","synthetic_only":true,"network_access":false,"command_execution":false,"fixture_refs":["fixtures/tool-call.response.json"],"operations":["artifact.preview_utf8_limit"],"expected_assertions":["preview_within_limit"]},
+    {"case_id":"event-idempotent-007","category":"event_log","synthetic_only":true,"network_access":false,"command_execution":false,"fixture_refs":["fixtures/worker-events.jsonl"],"operations":["event.append_idempotent"],"expected_assertions":["single_event"]},
+    {"case_id":"event-conflict-008","category":"event_log","synthetic_only":true,"network_access":false,"command_execution":false,"fixture_refs":["fixtures/worker-events.jsonl"],"operations":["event.reject_id_conflict"],"expected_assertions":["conflict_rejected"]},
+    {"case_id":"cross-run-isolation-009","category":"protocol","synthetic_only":true,"network_access":false,"command_execution":false,"fixture_refs":["fixtures/worker-events.jsonl"],"operations":["context.reject_cross_run"],"expected_assertions":["protocol_error","no_event_persisted"]},
+    {"case_id":"replay-order-010","category":"event_log","synthetic_only":true,"network_access":false,"command_execution":false,"fixture_refs":["fixtures/replay-trace.json"],"operations":["replay.check_sequence"],"expected_assertions":["strictly_increasing_seq"]},
+    {"case_id":"usage-ledger-011","category":"usage","synthetic_only":true,"network_access":false,"command_execution":false,"fixture_refs":["fixtures/benchmark-result.json"],"operations":["usage.check_ledger"],"expected_assertions":["usage_balances"]},
+    {"case_id":"finding-promotion-gate-012","category":"evidence_gate","synthetic_only":true,"network_access":false,"command_execution":false,"fixture_refs":["fixtures/evidence-finding.json"],"operations":["finding.reject_unverified_promotion"],"expected_assertions":["finding_not_verified"]}
+  ]
+}

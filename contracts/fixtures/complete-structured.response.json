@@ -1,0 +1,9 @@
+{
+  "jsonrpc": "2.0",
+  "id": "rpc-0002",
+  "result": {
+    "terminal": {"status": "completed"},
+    "data": {"commands": [{"kind": "request_evidence", "asset_id": "asset-1"}]},
+    "usage": {"input_tokens": 220, "cached_input_tokens": 180, "uncached_input_tokens": 40, "output_tokens": 38}
+  }
+}

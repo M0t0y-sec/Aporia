@@ -1,0 +1,18 @@
+{
+  "jsonrpc": "2.0",
+  "id": "tool-0001",
+  "method": "tool_call",
+  "params": {
+    "context": {
+      "protocol_version": "aporia.v0.1",
+      "request_id": "tool-0001",
+      "run_id": "run-demo-001",
+      "epoch": 0,
+      "deadline_ms": 10000,
+      "cancel": {"requested": false}
+    },
+    "tool_name": "http_request",
+    "arguments": {"url": "https://fixture.invalid/health", "method": "GET"},
+    "attempt": 1
+  }
+}

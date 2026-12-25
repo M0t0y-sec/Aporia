@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aporia.local/contracts/benchmark-suite.schema.json",
+  "title": "Aporia fixed synthetic benchmark suite",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "suite_id", "synthetic_only", "network_access", "command_execution", "cases"],
+  "properties": {
+    "schema_version": {"const": "aporia.benchmark-suite.v0.1"},
+    "suite_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "synthetic_only": {"type": "boolean", "const": true},
+    "network_access": {"type": "boolean", "const": false},
+    "command_execution": {"type": "boolean", "const": false},
+    "cases": {"type": "array", "items": {"$ref": "benchmark-case.schema.json"}, "minItems": 10, "maxItems": 15}
+  }
+}

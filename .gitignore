@@ -1,0 +1,13 @@
+/.gocache*/
+/.aporia/
+/.aporia-*/
+/benchmarks/out/
+node_modules/
+dist/
+*.tsbuildinfo
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*
+!.env.example

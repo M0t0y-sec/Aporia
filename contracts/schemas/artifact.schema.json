@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aporia.local/contracts/artifact.schema.json",
+  "title": "Aporia artifact reference",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["artifact_hash", "byte_size", "preview"],
+  "properties": {
+    "artifact_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "SHA-256 of the raw artifact. Raw content never crosses the IPC envelope."
+    },
+    "byte_size": {"type": "integer", "minimum": 0},
+    "preview": {
+      "type": "string",
+      "maxLength": 4096,
+      "description": "UTF-8 preview. Implementations must also enforce <=4096 UTF-8 bytes."
+    },
+    "media_type": {"type": "string", "maxLength": 128},
+    "line_count": {"type": "integer", "minimum": 0},
+    "redaction_state": {"type": "string", "enum": ["raw", "redacted"]}
+  }
+}

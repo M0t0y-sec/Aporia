@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aporia.local/contracts/benchmark-case.schema.json",
+  "title": "Aporia inert synthetic benchmark case",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["case_id", "category", "synthetic_only", "network_access", "command_execution", "fixture_refs", "operations", "expected_assertions"],
+  "properties": {
+    "case_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$"},
+    "category": {"type": "string", "enum": ["protocol", "artifact", "event_log", "evidence_gate", "usage"]},
+    "synthetic_only": {"type": "boolean", "const": true},
+    "network_access": {"type": "boolean", "const": false},
+    "command_execution": {"type": "boolean", "const": false},
+    "fixture_refs": {"type": "array", "items": {"type": "string", "pattern": "^fixtures/[a-zA-Z0-9._-]+$"}, "minItems": 1, "maxItems": 8},
+    "operations": {"type": "array", "items": {"type": "string", "enum": ["rpc.complete_structured", "rpc.run_worker_loop_mock", "rpc.tool_callback_denied", "rpc.deadline", "rpc.cancel", "artifact.hash_verify", "artifact.preview_utf8_limit", "event.append_idempotent", "event.reject_id_conflict", "context.reject_cross_run", "replay.check_sequence", "usage.check_ledger", "finding.reject_unverified_promotion"]}, "minItems": 1, "maxItems": 16},
+    "expected_assertions": {"type": "array", "items": {"type": "string", "enum": ["completed", "failed", "cancelled", "deadline_exceeded", "tool_error", "protocol_error", "hash_match", "preview_within_limit", "single_event", "conflict_rejected", "no_event_persisted", "strictly_increasing_seq", "usage_balances", "finding_not_verified"]}, "minItems": 1, "maxItems": 16},
+    "description": {"type": "string", "maxLength": 1024}
+  }
+}

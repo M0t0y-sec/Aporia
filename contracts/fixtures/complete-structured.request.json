@@ -1,0 +1,19 @@
+{
+  "jsonrpc": "2.0",
+  "id": "rpc-0002",
+  "method": "complete_structured",
+  "params": {
+    "context": {
+      "protocol_version": "aporia.v0.1",
+      "request_id": "rpc-0002",
+      "run_id": "run-demo-001",
+      "epoch": 1,
+      "deadline_ms": 30000,
+      "cancel": {"requested": false}
+    },
+    "role": "planner",
+    "input": {"facts": [{"id": "fact-1", "kind": "service", "value": "fixture"}]},
+    "output_schema": {"type": "object", "required": ["commands"], "properties": {"commands": {"type": "array"}}},
+    "model": "pi/default"
+  }
+}

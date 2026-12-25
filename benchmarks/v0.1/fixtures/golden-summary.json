@@ -1,0 +1,32 @@
+{
+  "schema_version": "aporia.benchmark.v0.1.summary",
+  "scenario_total": 12,
+  "scenario_passed": 12,
+  "scenario_failed": 0,
+  "scenario_skipped": 0,
+  "protocol_error_count": 1,
+  "context_mismatch_count": 1,
+  "tool_denied_count": 2,
+  "event_count": 41,
+  "duplicate_event_count": 1,
+  "event_conflict_count": 1,
+  "artifact_written_count": 3,
+  "artifact_reference_count": 2,
+  "orphan_artifact_removed_count": 1,
+  "terminal_counts": {
+    "completed": 2,
+    "failed": 2,
+    "cancelled": 2,
+    "deadline_exceeded": 1
+  },
+  "verified_count": 0,
+  "gate_bypass_count": 0,
+  "network_access_count": 0,
+  "tool_execution_count": 0,
+  "usage": {
+    "input_tokens": 168,
+    "cached_input_tokens": 0,
+    "uncached_input_tokens": 168,
+    "output_tokens": 39
+  }
+}
