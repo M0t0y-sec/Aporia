@@ -3,6 +3,7 @@ package benchmark
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -71,17 +72,19 @@ type baseline struct {
 }
 
 type CaseResult struct {
-	ID      string `json:"scenario_id"`
-	Passed  bool   `json:"passed"`
-	Latency int64  `json:"latency_ms"`
-	Error   string `json:"error,omitempty"`
+	ID          string `json:"scenario_id"`
+	Passed      bool   `json:"passed"`
+	Latency     int64  `json:"latency_ms"`
+	Error       string `json:"error,omitempty"`
+	TraceSHA256 string `json:"trace_sha256,omitempty"`
 }
 type Summary struct {
 	baseline
-	Cases       []CaseResult `json:"scenarios"`
-	P50         int64        `json:"p50_latency_ms"`
-	P95         int64        `json:"p95_latency_ms"`
-	GoldenMatch bool         `json:"golden_match"`
+	TraceDigestAlgorithm string       `json:"trace_digest_algorithm,omitempty"`
+	Cases                []CaseResult `json:"scenarios"`
+	P50                  int64        `json:"p50_latency_ms"`
+	P95                  int64        `json:"p95_latency_ms"`
+	GoldenMatch          bool         `json:"golden_match"`
 }
 
 type trial struct {
@@ -93,6 +96,7 @@ type trial struct {
 	kept          int
 	observedError string
 	observedUsage Usage
+	traceSHA256   string
 }
 
 func loadCases() ([]scenario, error) {
@@ -143,6 +147,7 @@ func Run(ctx context.Context, outBase string) (string, Summary, error) {
 		return dir, s, err
 	}
 	s.Schema = "aporia.benchmark.v0.1.summary"
+	s.TraceDigestAlgorithm = "sha256"
 	s.Terminals = map[string]int{}
 	s.Total = len(cases)
 	s.Cases = make([]CaseResult, 0, len(cases))
@@ -164,7 +169,7 @@ func Run(ctx context.Context, outBase string) (string, Summary, error) {
 		s.Written += t.Written
 		s.Removed += t.counters.Removed
 		err = errors.Join(err, s.Ledger.merge(ledger))
-		result := CaseResult{ID: c.ID, Latency: elapsed, Passed: err == nil}
+		result := CaseResult{ID: c.ID, Latency: elapsed, Passed: err == nil, TraceSHA256: t.traceSHA256}
 		if err != nil {
 			result.Error = err.Error()
 			failures = append(failures, fmt.Errorf("%s: %w", c.ID, err))
@@ -215,11 +220,21 @@ func Run(ctx context.Context, outBase string) (string, Summary, error) {
 		sort.Strings(differences)
 		failures = append(failures, fmt.Errorf("golden mismatch in %v", differences))
 	}
-	report, err := json.MarshalIndent(s, "", "  ")
-	if err == nil {
-		err = os.WriteFile(filepath.Join(dir, "summary.json"), append(report, '\n'), 0600)
+	return dir, s, errors.Join(append(failures, writeSummary(dir, s))...)
+}
+
+// Publish the summary after all traces are closed. Readers can use its final name to discover runs.
+func writeSummary(dir string, summary Summary) error {
+	data, err := json.MarshalIndent(summary, "", "  ")
+	if err != nil {
+		return err
 	}
-	return dir, s, errors.Join(append(failures, err)...)
+	tmp := filepath.Join(dir, "summary.json.tmp")
+	defer os.Remove(tmp)
+	if err = os.WriteFile(tmp, append(data, '\n'), 0600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(dir, "summary.json"))
 }
 
 func (t *trial) run(ctx context.Context, path string) (ledger Ledger, err error) {
@@ -289,6 +304,7 @@ func (t *trial) run(ctx context.Context, path string) (ledger Ledger, err error)
 	if err = os.WriteFile(path, trace.Bytes(), 0600); err != nil {
 		return ledger, err
 	}
+	t.traceSHA256 = fmt.Sprintf("%x", sha256.Sum256(trace.Bytes()))
 	ledger, err = Replay(&trace)
 	if err != nil {
 		return ledger, errors.Join(exerciseErr, err)

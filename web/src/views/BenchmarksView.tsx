@@ -22,6 +22,7 @@ import {
   type ContractCheckItem,
 } from '../api/contractValidator';
 import { parseAporiaTrace, REPO_CONTRACT_FIXTURE_JSONL } from '../api/traceParser';
+import { readBenchmarkTraces } from '../api/benchmarkArchive';
 import {
   REPO_BENCHMARK_RESULT_V01,
   REPO_BENCHMARK_SCENARIOS_V01,
@@ -151,7 +152,8 @@ export function BenchmarksView() {
   const selectedRunnerTrace = useMemo(() => {
     if (!selectedRunner) return null;
     const id = selectedRunner.spec.scenario_id;
-    if (importedBenchmarkTraces[id]) {
+    if (importedRunLabel) {
+      if (!Object.hasOwn(importedBenchmarkTraces, id)) return null;
       const source = `${importedRunLabel ?? 'imported-run'}/traces/${id}.jsonl`;
       return { source, content: importedBenchmarkTraces[id] };
     }
@@ -260,7 +262,7 @@ export function BenchmarksView() {
         setImportFeedback({
           tone: rep.valid ? 'verified' : 'danger',
           message: rep.valid
-            ? `已导入 ${file.name}（benchmark-summary 校验通过，与 Golden 基线对比中）`
+            ? `已导入 ${file.name} 的汇总数据，导入完整目录可检查轨迹。`
             : `已导入 ${file.name}，但存在未通过项：${rep.checks.find((c) => !c.passed)?.detail ?? ''}`,
         });
       } else if (obj.schema_version === 'aporia.benchmark.v0.1') {
@@ -307,9 +309,10 @@ export function BenchmarksView() {
       const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
       const parts = rel.split('/');
       if (parts.length > 1) folderName = parts[0];
-      if (rel.endsWith('summary.json')) {
+      const relative = parts.length === 1 ? file.name : parts.slice(1).join('/');
+      if (relative === 'summary.json') {
         summaryFile = file;
-      } else if (rel.endsWith('.jsonl')) {
+      } else if (/^traces\/[^/]+\.jsonl$/i.test(relative) || (parts.length === 1 && relative.endsWith('.jsonl'))) {
         traceFiles.push(file);
       }
     }
@@ -325,26 +328,20 @@ export function BenchmarksView() {
     try {
       const summaryObj = JSON.parse(await summaryFile.text()) as BenchmarkGoldenSummary;
       const rep = validateBenchmarkSummaryContract(summaryObj);
-      const traces: Record<string, string> = {};
-      await Promise.all(
-        traceFiles.map(async (tf) => {
-          const base = tf.name.replace(/\.jsonl$/i, '');
-          traces[base] = await tf.text();
-        }),
-      );
+      const traces = await readBenchmarkTraces(summaryObj, traceFiles);
       setImportedBenchmarkRun({ label: folderName, summary: summaryObj, traces });
       setActiveTab('suite');
       setSuiteSubMode('runner');
       setImportFeedback({
         tone: rep.valid ? 'verified' : 'danger',
         message: `已导入目录 ${folderName}：summary.json + ${Object.keys(traces).length} 份场景轨迹（${
-          rep.valid ? '校验通过' : '存在未通过项'
+          rep.valid ? (summaryObj.trace_digest_algorithm ? '已逐文件核对 SHA-256' : '旧报告未附文件摘要') : '存在未通过项'
         }）。`,
       });
     } catch (err) {
       setImportFeedback({
         tone: 'danger',
-        message: `解析 ${folderName}/summary.json 失败：${(err as Error).message}`,
+        message: `导入 ${folderName} 失败，${(err as Error).message}`,
       });
     }
   };
@@ -474,8 +471,8 @@ export function BenchmarksView() {
             <h1 className="title-page mt-1.5">评测基准与契约门禁</h1>
             <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
               <span>当前数据：{activeRunTitle}</span>
-              <Badge tone={activeSummary.golden_match !== false ? 'verified' : 'danger'} mono>
-                golden_match: {String(activeSummary.golden_match ?? true)}
+              <Badge tone={activeSummary.golden_match === undefined ? 'neutral' : activeSummary.golden_match ? 'verified' : 'danger'} mono>
+                golden_match: {activeSummary.golden_match === undefined ? '未报告' : String(activeSummary.golden_match)}
               </Badge>
               {activeSummary.p50_latency_ms !== undefined && (
                 <Badge tone="neutral" mono>

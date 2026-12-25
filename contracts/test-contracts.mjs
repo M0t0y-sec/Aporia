@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -147,13 +148,40 @@ checkSchema(golden, readJson(summarySchema), summarySchema, '$golden');
 const ledger = Object.fromEntries(readJson(ledgerSchema).required.map(key => [key, golden[key]]));
 checkSchema(ledger, readJson(ledgerSchema), ledgerSchema, '$ledger');
 
-function checkTrace(file, runId) {
-  const content = fs.readFileSync(file, 'utf8').trimEnd();
+const rowSchema = readJson(replaySchema).$defs.traceEvent;
+function checkTrace(file, scenario, expectedDigest) {
+  const bytes = fs.readFileSync(file);
+  if (expectedDigest !== undefined) {
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    assert.equal(digest, expectedDigest, file + ': trace_sha256 mismatch');
+  }
+  const content = bytes.toString('utf8').trimEnd();
+  let inserted = 0;
+  const terminalOutcomes = [];
   for (const line of content ? content.split(/\r?\n/) : []) {
     const row = JSON.parse(line);
-    checkSchema(row, readJson(replaySchema).$defs.traceEvent, replaySchema, '$row');
-    if (runId) assert.equal(row.run_id, runId);
+    checkSchema(row, rowSchema, replaySchema, file);
+    if (scenario) {
+      assert.equal(row.run_id, scenario.run_id, file + ': run mismatch');
+      assert.equal(row.epoch, scenario.epoch, file + ': epoch mismatch');
+    }
+    if (row.replay_outcome) continue;
+    inserted++;
+    if (row.event_type === 'bridge.response' || row.event_type === 'bridge.error_response') {
+      terminalOutcomes.push(row.terminal_status);
+    }
   }
+  if (scenario) {
+    if (scenario.expected_persisted_events !== undefined) {
+      assert.equal(inserted, scenario.expected_persisted_events, file + ': persisted event count mismatch');
+    } else {
+      assert.ok(inserted > 0, file + ': missing recorded events');
+    }
+    if (scenario.expected_terminal) {
+      assert.deepEqual(terminalOutcomes, [scenario.expected_terminal], file + ': terminal outcome mismatch');
+    }
+  }
+  return inserted;
 }
 for (const name of ['worker-tool-denied', 'idempotent-replay']) {
   checkTrace(path.join(fixtureDir, 'traces', name + '.jsonl'));
@@ -166,6 +194,14 @@ if (process.argv[2]) {
   const cases = jsonFile(path.join(fixtureDir, 'scenarios.json')).scenarios;
   assert.deepEqual(report.scenarios.map(c => c.scenario_id), cases.map(c => c.scenario_id));
   assert.ok(report.golden_match && report.scenarios.every(c => c.passed));
-  for (const c of cases) checkTrace(path.join(dir, 'traces', c.scenario_id + '.jsonl'), c.run_id);
+  const hasDigests = report.trace_digest_algorithm === 'sha256';
+  let events = 0;
+  for (const [index, c] of cases.entries()) {
+    const digest = report.scenarios[index].trace_sha256;
+    assert.equal(digest !== undefined, hasDigests, c.scenario_id + ': inconsistent trace digest metadata');
+    events += checkTrace(path.join(dir, 'traces', c.scenario_id + '.jsonl'), c, digest);
+  }
+  assert.equal(events, report.event_count, 'archived events differ from summary');
+  console.log(hasDigests ? 'Verified SHA-256 for ' + cases.length + ' trace files.' : 'Checked event counts, contexts and outcomes for a legacy report without byte digests.');
 }
 console.log('Validated ' + schemas.length + ' schemas, contract fixtures and benchmark traces.');

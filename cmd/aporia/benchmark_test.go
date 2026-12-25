@@ -48,4 +48,51 @@ func TestOfflineBenchmarkCLI(t *testing.T) {
 	if _, err = os.Stat(state); !os.IsNotExist(err) {
 		t.Fatal("offline commands opened the normal state directory")
 	}
+	t.Run("archive integrity and legacy reports", func(t *testing.T) {
+		node, err := exec.LookPath("node")
+		if err != nil {
+			t.Skip("Node is required for the contract checker")
+		}
+		trace := traces[0]
+		reportDir := filepath.Dir(filepath.Dir(trace))
+		verify := func(wantError string) {
+			t.Helper()
+			output, err := exec.Command(node, "contracts/test-contracts.mjs", reportDir).CombinedOutput()
+			if wantError == "" {
+				if err != nil {
+					t.Fatalf("archive validation: %v: %s", err, output)
+				}
+			} else if err == nil || !bytes.Contains(output, []byte(wantError)) {
+				t.Fatalf("expected %q, got %v: %s", wantError, err, output)
+			}
+		}
+		verify("")
+		original, err := os.ReadFile(trace)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(trace, append(original, '\n'), 0600); err != nil {
+			t.Fatal(err)
+		}
+		verify("trace_sha256 mismatch")
+		if err = os.WriteFile(trace, original, 0600); err != nil {
+			t.Fatal(err)
+		}
+		summary.TraceDigestAlgorithm = ""
+		for i := range summary.Cases {
+			summary.Cases[i].TraceSHA256 = ""
+		}
+		legacy, err := json.Marshal(summary)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(filepath.Join(reportDir, "summary.json"), legacy, 0600); err != nil {
+			t.Fatal(err)
+		}
+		verify("")
+		if err = os.WriteFile(trace, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		verify("missing recorded events")
+	})
 }

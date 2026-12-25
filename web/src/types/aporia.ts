@@ -737,6 +737,7 @@ export interface BenchmarkScenariosDoc {
 }
 
 export interface BenchmarkCaseRunResult {
+  trace_sha256?: string;
   scenario_id: string;
   passed: boolean;
   latency_ms: number;
@@ -744,6 +745,7 @@ export interface BenchmarkCaseRunResult {
 }
 
 export interface BenchmarkGoldenSummary {
+  trace_digest_algorithm?: 'sha256';
   schema_version: 'aporia.benchmark.v0.1.summary';
   scenario_total: number;
   scenario_passed: number;

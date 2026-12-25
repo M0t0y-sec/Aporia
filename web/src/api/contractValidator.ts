@@ -568,6 +568,7 @@ export function validateBenchmarkResultContract(input: unknown): ContractValidat
 }
 
 const SUMMARY_ALLOWED_KEYS = new Set([
+  'trace_digest_algorithm',
   'schema_version',
   'scenario_total',
   'scenario_passed',
@@ -846,6 +847,13 @@ export function validateBenchmarkSummaryContract(input: unknown): ContractValida
     });
   }
 
+  if (input.trace_digest_algorithm !== undefined) {
+    checks.push({
+      id: 'trace_digest_algorithm', label: '轨迹摘要算法',
+      passed: input.trace_digest_algorithm === 'sha256' && Array.isArray(input.scenarios),
+      detail: String(input.trace_digest_algorithm),
+    });
+  }
   if (input.scenarios !== undefined) {
     const scOk =
       Array.isArray(input.scenarios) &&
@@ -856,7 +864,10 @@ export function validateBenchmarkSummaryContract(input: unknown): ContractValida
           s.scenario_id.length >= 1 &&
           typeof s.passed === 'boolean' &&
           isNonNegInt(s.latency_ms) &&
-          Object.keys(s).every((k) => ['scenario_id', 'passed', 'latency_ms', 'error'].includes(k)),
+          (s.trace_sha256 === undefined
+            ? input.trace_digest_algorithm === undefined || !s.passed
+            : input.trace_digest_algorithm === 'sha256' && typeof s.trace_sha256 === 'string' && SHA256_RE.test(s.trace_sha256)) &&
+          Object.keys(s).every((k) => ['scenario_id', 'passed', 'latency_ms', 'error', 'trace_sha256'].includes(k)),
       );
     checks.push({
       id: 'scenarios_array',
