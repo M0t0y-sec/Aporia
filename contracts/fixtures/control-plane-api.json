@@ -1,0 +1,330 @@
+{
+  "health": {
+    "mode": "live",
+    "data_source": "control_plane",
+    "go_control_plane": "online",
+    "pi_bridge": "ready",
+    "sqlite_wal": "healthy",
+    "docker_sandbox": "disabled_v01",
+    "api_base_url": "/api/v1",
+    "last_checked": "2026-12-25T12:00:00.000000001Z"
+  },
+  "mission": {
+    "mission_id": "msn-example-001",
+    "run_id": "run-example-001",
+    "name": "Local Lab Smoke",
+    "kind": "web_blackbox",
+    "goal": "Inspect the authorized local lab endpoint and collect evidence.",
+    "status": "running",
+    "status_reason": "",
+    "epoch": 0,
+    "current_seq": 3,
+    "created_at": "2026-12-25T12:00:00Z",
+    "updated_at": "2026-12-25T12:00:02Z",
+    "usage": {
+      "input_tokens": 0,
+      "cached_input_tokens": 0,
+      "uncached_input_tokens": 0,
+      "output_tokens": 0
+    },
+    "roe": {
+      "mode": "STRICT",
+      "fail_closed": true,
+      "max_concurrency_per_target": 2,
+      "respect_retry_after_429": true,
+      "max_budget_usd": 5,
+      "spent_usd": 0,
+      "deadline_minutes": 10,
+      "elapsed_minutes": 0.1,
+      "header_profile": {"User-Agent": "Aporia-Authorized-Research/0.2"},
+      "rules": [
+        {
+          "id": "roe-1",
+          "effect": "allow",
+          "pattern": "http://127.0.0.1:18080",
+          "kind": "url_prefix",
+          "note": "authorized local lab target"
+        }
+      ]
+    },
+    "assets": [
+      {
+        "asset_id": "ast-example-001",
+        "label": "http://127.0.0.1:18080",
+        "kind": "web_app",
+        "address": "http://127.0.0.1:18080",
+        "coverage_pct": 0,
+        "anchors": [],
+        "tested_endpoints": 1,
+        "total_endpoints": 1,
+        "finding_count": 0
+      }
+    ],
+    "identities": [],
+    "workers": [],
+    "facts": [],
+    "hypotheses": [],
+    "findings": [],
+    "tasks": [],
+    "events": [],
+    "turn_usage": [],
+    "target": "http://127.0.0.1:18080",
+    "model_profile_id": "prov-example-001"
+  },
+  "events": [
+    {
+      "sequence": 1,
+      "event_id": "evt-example-001",
+      "run_id": "run-example-001",
+      "event_type": "mission.created",
+      "epoch": 0,
+      "payload": {"mission_id": "msn-example-001"},
+      "created_at": "2026-12-25T12:00:00Z"
+    }
+  ],
+  "graph": {
+    "run_id": "run-example-001",
+    "current_seq": 3,
+    "facts": [],
+    "hypotheses": [],
+    "findings": [],
+    "assets": [
+      {
+        "asset_id": "ast-example-001",
+        "label": "http://127.0.0.1:18080",
+        "kind": "web_app",
+        "address": "http://127.0.0.1:18080",
+        "coverage_pct": 0,
+        "anchors": [],
+        "tested_endpoints": 1,
+        "total_endpoints": 1,
+        "finding_count": 0
+      }
+    ],
+    "tasks": []
+  },
+  "traffic": [
+    {
+      "flow_id": "flow-example-001",
+      "mission_id": "msn-example-001",
+      "mission_name": "Local Lab Smoke",
+      "seq": 2,
+      "timestamp": "2026-12-25T12:00:01Z",
+      "worker_id": "worker-1",
+      "identity_role": "unauth",
+      "method": "GET",
+      "host": "127.0.0.1:18080",
+      "path": "/large",
+      "status_code": 200,
+      "resp_bytes": 8192,
+      "latency_ms": 12,
+      "content_type": "text/plain",
+      "artifact_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "redaction_state": "redacted",
+      "request_raw": "GET /large HTTP/1.1\r\nHost: 127.0.0.1:18080\r\n\r\n",
+      "response_raw": "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n[preview omitted]"
+    }
+  ],
+  "sessions": [
+    {
+      "session_id": "sess-example-main",
+      "mission_id": "msn-example-001",
+      "run_id": "run-example-001",
+      "role": "worker",
+      "name": "MVP Worker",
+      "subtitle": "openai/local-test-model",
+      "status": "running",
+      "model": "openai/local-test-model",
+      "target_asset": "http://127.0.0.1:18080",
+      "usage": {
+        "input_tokens": 0,
+        "cached_input_tokens": 0,
+        "uncached_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "unread": 0,
+      "steps": [
+        {
+          "id": "step-example-001",
+          "seq": 1,
+          "timestamp": "2026-12-25T12:00:00Z",
+          "kind": "round",
+          "actor": "system",
+          "content": "Step 1 started"
+        },
+        {
+          "id": "step-example-002",
+          "seq": 2,
+          "timestamp": "2026-12-25T12:00:01Z",
+          "kind": "tool_call",
+          "actor": "worker",
+          "tool_name": "http_request",
+          "tool_command": "GET http://127.0.0.1:18080/large",
+          "tool_status": "ok",
+          "tool_output": "HTTP 200 (8192 bytes)",
+          "duration_ms": 12
+        }
+      ],
+      "updated_at": "2026-12-25T12:00:02Z"
+    }
+  ],
+  "approvals": [
+    {
+      "approval_id": "apr-example-001",
+      "mission_id": "msn-example-001",
+      "mission_name": "Local Lab Smoke",
+      "worker_id": "worker-1",
+      "tool_name": "exec_cmd",
+      "action_summary": "run authorized diagnostic command",
+      "proposed_command": "echo hello",
+      "arguments": {"command": "echo hello"},
+      "scope_check": {
+        "passed": true,
+        "matched_rule": "tool:exec_cmd",
+        "target": "127.0.0.1:18080"
+      },
+      "risk": "MEDIUM",
+      "timeout_seconds": 30,
+      "remaining_seconds": 30,
+      "created_at": "2026-12-25T12:00:00Z",
+      "status": "pending"
+    }
+  ],
+  "artifact_content": {
+    "artifact_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "byte_size": 8192,
+    "media_type": "text/plain",
+    "redaction_state": "redacted",
+    "content": "first 4096 bytes preview",
+    "truncated": true,
+    "offset": 0,
+    "limit": 4096
+  },
+  "providers": [
+    {
+      "id": "prov-example-001",
+      "name": "Local OpenAI-compatible",
+      "protocol": "openai",
+      "base_url": "http://127.0.0.1:18081/v1",
+      "model": "local-test-model",
+      "api_key_masked": "••••••",
+      "has_api_key": true,
+      "is_default": true,
+      "in_failover_pool": true,
+      "prefix_cache_enabled": true,
+      "context_window": 128000,
+      "auto_compact_enabled": true,
+      "auto_compact_threshold_pct": 80,
+      "compaction_strategy": "artifact_spill_and_digest",
+      "keep_recent_turns": 6,
+      "thinking_type": "",
+      "reasoning_effort": "",
+      "max_tokens_field": "",
+      "max_output_tokens": 4096,
+      "timeout_sec": 60,
+      "health": "ok",
+      "last_latency_ms": 12
+    }
+  ],
+  "provider_test": {
+    "ok": true,
+    "health": "ok",
+    "latency_ms": 12
+  },
+  "action_result": {
+    "ok": true,
+    "run_id": "run-example-001",
+    "action": "pause",
+    "status": "paused"
+  },
+  "steer_request": {"text": "Prioritize the /large endpoint."},
+  "approval_decision": {"decision": "approved", "note": "authorized by operator"},
+  "delete_mission": {"ok": true, "mission_id": "msn-example-001"},
+  "continue_mission": {
+    "guidance": "Resume probing /export with the preserved fact context.",
+    "additional_steps": 4,
+    "deadline_minutes": 15,
+    "model_profile_id": "prov-example-001"
+  },
+  "retry_mission": {
+    "name": "Local Lab Smoke Retry",
+    "deadline_minutes": 15
+  },
+  "create_mission": {
+    "name": "Local Lab Smoke",
+    "kind": "web_blackbox",
+    "goal": "Inspect the authorized local lab endpoint and collect evidence.",
+    "target": "http://127.0.0.1:18080",
+    "budget_usd": 5,
+    "deadline_minutes": 10,
+    "max_concurrency": 2,
+    "model_profile_id": "prov-example-001"
+  },
+  "create_provider": {
+    "name": "Local OpenAI-compatible",
+    "protocol": "openai",
+    "base_url": "http://127.0.0.1:18081/v1",
+    "model": "local-test-model",
+    "raw_api_key": "local-placeholder-key",
+    "set_default": true,
+    "prefix_cache_enabled": true,
+    "timeout_sec": 60
+  },
+  "update_provider": {
+    "name": "Local OpenAI Updated",
+    "timeout_sec": 90
+  },
+  "create_scope_rule": {
+    "effect": "deny",
+    "kind": "url_prefix",
+    "pattern": "http://127.0.0.1:18080/admin",
+    "note": "exclude admin path"
+  },
+  "adjudicate_finding": {
+    "decision": "needs_human",
+    "reason": "manual confirmation required"
+  },
+  "mission_report": {
+    "mission_id": "msn-example-001",
+    "run_id": "run-example-001",
+    "name": "Local Lab Smoke",
+    "kind": "web_blackbox",
+    "goal": "Inspect the authorized local lab endpoint and collect evidence.",
+    "target": "http://127.0.0.1:18080",
+    "status": "completed",
+    "generated_at": "2026-12-25T12:00:05Z",
+    "summary": {
+      "total_findings": 0,
+      "verified_count": 0,
+      "review_count": 0,
+      "refuted_count": 0,
+      "traffic_count": 1
+    },
+    "assets": [
+      {
+        "asset_id": "ast-example-001",
+        "label": "http://127.0.0.1:18080",
+        "kind": "web_app",
+        "address": "http://127.0.0.1:18080",
+        "coverage_pct": 100,
+        "anchors": [],
+        "tested_endpoints": 1,
+        "total_endpoints": 1,
+        "finding_count": 0
+      }
+    ],
+    "findings": [],
+    "traffic_refs": [
+      {
+        "flow_id": "flow-example-001",
+        "method": "GET",
+        "host": "127.0.0.1:18080",
+        "path": "/large",
+        "status_code": 200,
+        "artifact_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "redaction_state": "redacted"
+      }
+    ]
+  },
+  "error": {"error": "unknown run"}
+}

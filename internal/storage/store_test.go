@@ -508,3 +508,89 @@ func TestMemoryStore(t *testing.T) {
 		t.Fatalf("Event: %v", err)
 	}
 }
+
+func TestListEventsTailAndExclude(t *testing.T) {
+	ctx := context.Background()
+	store, _ := openTestStore(t, 64)
+	art := storeTestArtifact(t, store, []byte("tail-artifact-data"))
+	const runID = "run-tail"
+
+	for i := 0; i < 1500; i++ {
+		if _, err := store.AppendEvent(ctx, Event{
+			EventID:   fmt.Sprintf("delta-%04d", i),
+			RunID:     runID,
+			EventType: "bridge.worker_delta",
+			Epoch:     0,
+			Payload:   json.RawMessage(`{"d":"x"}`),
+		}); err != nil {
+			t.Fatalf("append delta %d: %v", i, err)
+		}
+	}
+	for i := 0; i < 250; i++ {
+		ev := Event{
+			EventID:   fmt.Sprintf("biz-%04d", i),
+			RunID:     runID,
+			EventType: "session.step",
+			Epoch:     0,
+			Payload:   json.RawMessage(fmt.Sprintf(`{"i":%d}`, i)),
+		}
+		if i%50 == 0 || i == 249 {
+			ev.Artifacts = []ArtifactRef{{
+				ArtifactHash:   art.ArtifactHash,
+				ByteSize:       art.ByteSize,
+				Preview:        "tail-artifact-data",
+				MediaType:      "text/plain",
+				RedactionState: "raw",
+			}}
+		}
+		if _, err := store.AppendEvent(ctx, ev); err != nil {
+			t.Fatalf("append biz %d: %v", i, err)
+		}
+	}
+
+	excluded, err := store.ListEvents(ctx, EventFilter{
+		RunID:             runID,
+		Limit:             MaxEventLimit,
+		ExcludeEventTypes: []string{"bridge.worker_delta", " ", "bridge.worker_delta"},
+	})
+	if err != nil {
+		t.Fatalf("ListEvents exclude: %v", err)
+	}
+	if len(excluded) != 250 {
+		t.Fatalf("excluded len = %d, want 250", len(excluded))
+	}
+	if len(excluded[0].Artifacts) != 1 || excluded[0].Artifacts[0].ArtifactHash != art.ArtifactHash {
+		t.Fatalf("expected artifact ref on first biz event, got %+v", excluded[0].Artifacts)
+	}
+
+	tailed, err := store.ListEvents(ctx, EventFilter{
+		RunID:             runID,
+		Tail:              40,
+		ExcludeEventTypes: []string{"bridge.worker_delta"},
+	})
+	if err != nil {
+		t.Fatalf("ListEvents tail+exclude: %v", err)
+	}
+	if len(tailed) != 40 {
+		t.Fatalf("tailed len = %d, want 40", len(tailed))
+	}
+	if tailed[0].EventID != "biz-0210" || tailed[39].EventID != "biz-0249" {
+		t.Fatalf("unexpected tail range: %s .. %s", tailed[0].EventID, tailed[39].EventID)
+	}
+	for i := 1; i < len(tailed); i++ {
+		if tailed[i].Sequence <= tailed[i-1].Sequence {
+			t.Fatalf("tailed not ascending at %d", i)
+		}
+	}
+	if len(tailed[39].Artifacts) != 1 || tailed[39].Artifacts[0].ArtifactHash != art.ArtifactHash {
+		t.Fatalf("expected batched artifact ref on last biz event, got %+v", tailed[39].Artifacts)
+	}
+
+	tailAll, err := store.ListEvents(ctx, EventFilter{RunID: runID, Tail: 10})
+	if err != nil || len(tailAll) != 10 || tailAll[9].EventID != "biz-0249" {
+		t.Fatalf("tailAll = %d err=%v", len(tailAll), err)
+	}
+	if _, err := store.ListEvents(ctx, EventFilter{RunID: runID, Tail: -1}); !errors.Is(err, ErrInvalidEvent) {
+		t.Fatalf("negative tail err = %v, want ErrInvalidEvent", err)
+	}
+}

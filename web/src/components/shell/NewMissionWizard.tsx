@@ -1,324 +1,298 @@
-import { useState } from 'react';
-import { ShieldCheck, X } from 'lucide-react';
-import { useAporiaStore } from '../../store/useAporiaStore';
-import type { MissionKind } from '../../types/aporia';
+import { useState, type FormEvent } from 'react';
+import { ChevronDown, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { toast } from 'sonner';
+import { useCreateMissionMutation, useProvidersQuery } from '@/api/queries';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { SandboxOfflineBanner } from '@/components/ui/Primitives';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
+import { useAporiaStore } from '@/store/useAporiaStore';
+import type { MissionKind } from '@/types/aporia';
+
+const MISSION_KINDS: { value: MissionKind; label: string; hint: string }[] = [
+  { value: 'web_blackbox', label: 'Web Blackbox', hint: '黑盒接口/Web 探测' },
+  { value: 'whitebox_audit', label: 'Whitebox Audit', hint: '源码污点与逻辑审计' },
+  { value: 'binary_analysis', label: 'Binary Analysis', hint: '二进制逆向与崩溃' },
+];
 
 export function NewMissionWizard() {
   const {
     newMissionWizardOpen,
     setNewMissionWizardOpen,
-    createMission,
-    llmProfiles,
+    enterMission,
+    health,
     settings,
     setGlobalRoute,
   } = useAporiaStore();
-  const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [name, setName] = useState('AuthCore-Staging-Audit');
-  const [kind, setKind] = useState<MissionKind>('web_blackbox');
+  const { providers: llmProfiles } = useProvidersQuery();
+  const createMissionMutation = useCreateMissionMutation();
+  const isLive = health.mode === 'live';
+
+  const defaultProfile = llmProfiles.find((p) => p.is_default) ?? llmProfiles[0];
   const [target, setTarget] = useState('*.staging.authcore.lab');
-  const [goal, setGoal] = useState('验证授权演练环境下的 OAuth 会话刷新与租户权限边界，高危结论须过 L3/L4 门禁。');
+  const [name, setName] = useState('');
+  const [kind, setKind] = useState<MissionKind>('web_blackbox');
+  const [goal, setGoal] = useState(
+    '验证授权演练环境下的会话刷新与租户权限边界，高危结论须过 L1–L4 验证门。',
+  );
+  const [modelProfileId, setModelProfileId] = useState(defaultProfile?.id ?? '');
   const [budgetUsd, setBudgetUsd] = useState(20);
   const [deadlineMinutes, setDeadlineMinutes] = useState(90);
   const [maxConcurrency, setMaxConcurrency] = useState(settings.default_max_concurrency);
-  const defaultProfile = llmProfiles.find((p) => p.is_default) ?? llmProfiles[0];
-  const [modelProfileId, setModelProfileId] = useState(defaultProfile?.id ?? '');
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
-  if (!newMissionWizardOpen) return null;
+  const selectedProfileId = modelProfileId || defaultProfile?.id || '';
 
-  const handleFinish = () => {
-    if (!name.trim() || !target.trim()) return;
-    createMission({
-      name: name.trim(),
-      kind,
-      goal: goal.trim(),
-      target: target.trim(),
-      budgetUsd,
-      deadlineMinutes,
-      maxConcurrency,
-      modelProfileId: modelProfileId || defaultProfile?.id,
-    });
-    setStep(1);
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const cleanTarget = target.trim();
+    if (!cleanTarget || !isLive) return;
+    const derivedName =
+      name.trim() || cleanTarget.replace(/^https?:\/\//, '').split('/')[0] || 'New-Mission';
+    setSubmitError(null);
+    try {
+      const created = await createMissionMutation.mutateAsync({
+        name: derivedName,
+        kind,
+        goal: goal.trim() || `对授权目标 ${cleanTarget} 开展安全研究与证据核验。`,
+        target: cleanTarget,
+        budget_usd: budgetUsd,
+        deadline_minutes: deadlineMinutes,
+        max_concurrency: maxConcurrency,
+        model_profile_id: selectedProfileId || undefined,
+      });
+      toast.success(`已创建并启动任务：${created.name}`);
+      setNewMissionWizardOpen(false);
+      setName('');
+      enterMission(created.mission_id, 'sessions');
+    } catch (err) {
+      const msg = (err as Error).message;
+      setSubmitError(msg);
+      toast.error(`创建任务失败：${msg}`);
+    }
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-      onClick={() => setNewMissionWizardOpen(false)}
-    >
-      <div
-        className="animate-overlay-in w-full max-w-xl surface-panel p-6"
-        style={{ boxShadow: 'var(--shadow-overlay)' }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between">
-          <div>
-            <span className="label-meta">Mission &amp; RoE 向导 · 步骤 {step} / 3</span>
-            <h2 className="mt-1 text-[16px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-              {step === 1
-                ? '1. 定义授权研究目标与任务类型'
-                : step === 2
-                  ? '2. 配置 Fail-Closed Scope 边界与限速'
-                  : '3. 预算、截止时间与启动确认'}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => setNewMissionWizardOpen(false)}
-            className="flex h-8 w-8 items-center justify-center ui-radius hover:bg-[var(--bg-elevated)]"
-            style={{ color: 'var(--text-secondary)' }}
-          >
-            <X size={16} />
-          </button>
-        </div>
+    <Dialog open={newMissionWizardOpen} onOpenChange={setNewMissionWizardOpen}>
+      <DialogContent className="max-w-xl">
+        <DialogHeader>
+          <DialogTitle>新建授权作战任务</DialogTitle>
+          <DialogDescription>
+            默认启用 Scope: STRICT (Fail-Closed) 与 429/503 Retry-After 退避策略。
+          </DialogDescription>
+        </DialogHeader>
 
-        {/* Step Indicator */}
-        <div className="mt-5 grid grid-cols-3 gap-2">
-          {[1, 2, 3].map((idx) => (
-            <div
-              key={idx}
-              className="h-1 ui-radius"
-              style={{
-                backgroundColor: idx <= step ? 'var(--accent-primary)' : 'var(--bg-subtle)',
-              }}
+        {isLive && health.docker_sandbox === 'offline' && (
+          <SandboxOfflineBanner compact />
+        )}
+
+        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-foreground">
+              目标地址 / Scope 白名单
+            </label>
+            <Input
+              required
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+              placeholder="https://api.staging.example.com 或 *.target.lab"
+              className="font-mono text-sm"
             />
-          ))}
-        </div>
+          </div>
 
-        {/* Step Content */}
-        <div className="mt-6 space-y-4">
-          {step === 1 && (
-            <>
-              <div>
-                <label className="mb-1.5 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  任务名称
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-foreground">任务类型</label>
+            <div className="grid grid-cols-3 gap-2">
+              {MISSION_KINDS.map((item) => {
+                const active = kind === item.value;
+                return (
+                  <button
+                    key={item.value}
+                    type="button"
+                    onClick={() => setKind(item.value)}
+                    className={cn(
+                      'rounded-md border px-3 py-2 text-left transition-colors cursor-pointer',
+                      active
+                        ? 'border-foreground bg-accent text-foreground'
+                        : 'border-border bg-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground',
+                    )}
+                  >
+                    <div className="text-xs font-medium">{item.label}</div>
+                    <div className="mt-0.5 text-[10px] opacity-80">{item.hint}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-foreground">
+              研究目标描述
+            </label>
+            <Textarea
+              rows={3}
+              value={goal}
+              onChange={(e) => setGoal(e.target.value)}
+              placeholder="描述本次授权测试重点与边界要求…"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-foreground">主力模型 Provider</label>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewMissionWizardOpen(false);
+                  setGlobalRoute('fleet');
+                }}
+                className="text-[11px] text-emerald-600 hover:underline dark:text-emerald-400 cursor-pointer"
+              >
+                + 管理模型
+              </button>
+            </div>
+            <Select
+              value={selectedProfileId}
+              onValueChange={setModelProfileId}
+              disabled={llmProfiles.length === 0}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder={llmProfiles.length === 0 ? '使用后端默认模型' : '选择模型 Provider'} />
+              </SelectTrigger>
+              <SelectContent>
+                {llmProfiles.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    <span className="font-medium">{p.name}</span>
+                    <span className="ml-2 font-mono text-[10px] text-muted-foreground">
+                      {p.model} · {Math.round(p.context_window / 1000)}K
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
+            <CollapsibleTrigger asChild>
+              <button
+                type="button"
+                className="flex w-full items-center justify-between rounded-md border border-border bg-muted/30 px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <SlidersHorizontal className="size-3.5" />
+                  高级配置（名称 / 预算 / 并发 / 时长）
+                </span>
+                <ChevronDown
+                  className={cn('size-4 transition-transform', advancedOpen && 'rotate-180')}
+                />
+              </button>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="mt-3 grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/20 p-3.5">
+              <div className="col-span-2 space-y-1.5">
+                <label className="text-[11px] font-medium text-muted-foreground">
+                  任务名称（留空则从目标自动提取）
                 </label>
-                <input
+                <Input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="h-9 w-full px-3 text-[13px] ui-radius"
-                  style={{
-                    backgroundColor: 'var(--bg-elevated)',
-                    border: '1px solid var(--border-hairline)',
-                  }}
+                  placeholder="例如：AuthCore-Staging-Audit"
                 />
               </div>
-
-              <div>
-                <label className="mb-1.5 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  任务类型
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(
-                    [
-                      ['web_blackbox', 'Web Blackbox'],
-                      ['whitebox_audit', 'Whitebox Audit'],
-                      ['binary_analysis', 'Binary Analysis'],
-                    ] as const
-                  ).map(([val, label]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => setKind(val)}
-                      className="px-3 py-2 text-[12px] font-medium ui-radius interactive-surface"
-                      style={{
-                        backgroundColor: kind === val ? 'var(--accent-soft)' : 'var(--bg-elevated)',
-                        border: `1px solid ${kind === val ? 'var(--accent-border)' : 'var(--border-hairline)'}`,
-                        color: kind === val ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  研究目标陈述 (Goal)
-                </label>
-                <textarea
-                  rows={3}
-                  value={goal}
-                  onChange={(e) => setGoal(e.target.value)}
-                  className="w-full p-3 text-[13px] ui-radius"
-                  style={{
-                    backgroundColor: 'var(--bg-elevated)',
-                    border: '1px solid var(--border-hairline)',
-                  }}
-                />
-              </div>
-            </>
-          )}
-
-          {step === 2 && (
-            <>
-              <div>
-                <label className="mb-1.5 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  Scope 白名单目标（域名 / 仓库 / 二进制路径）
-                </label>
-                <input
-                  value={target}
-                  onChange={(e) => setTarget(e.target.value)}
-                  className="h-9 w-full px-3 font-mono-num text-[13px] ui-radius"
-                  style={{
-                    backgroundColor: 'var(--bg-elevated)',
-                    border: '1px solid var(--border-hairline)',
-                  }}
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  单目标最大并发上限
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={16}
-                  value={maxConcurrency}
-                  onChange={(e) => setMaxConcurrency(Number(e.target.value))}
-                  className="h-9 w-36 px-3 font-mono-num text-[13px] ui-radius"
-                  style={{
-                    backgroundColor: 'var(--bg-elevated)',
-                    border: '1px solid var(--border-hairline)',
-                  }}
-                />
-              </div>
-              <div
-                className="flex items-start gap-2.5 p-3 text-[12px] ui-radius"
-                style={{ backgroundColor: 'var(--sem-verified-soft)', color: 'var(--sem-verified)' }}
-              >
-                <ShieldCheck size={16} className="mt-0.5 shrink-0" />
-                <span>
-                  默认启用 <strong>Scope: STRICT (Fail-Closed)</strong> 与 429/503 Retry-After 退避策略；任何未列明资产或危险操作将自动拦截并转入人工审批队列。
-                </span>
-              </div>
-            </>
-          )}
-
-          {step === 3 && (
-            <div className="grid grid-cols-2 gap-4">
-              <div className="col-span-2">
-                <div className="mb-1.5 flex items-center justify-between">
-                  <label className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    主力模型 Provider
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNewMissionWizardOpen(false);
-                      setGlobalRoute('fleet');
-                    }}
-                    className="text-[11px] font-medium hover:underline"
-                    style={{ color: 'var(--accent-primary)' }}
-                  >
-                    + 前往添加/管理模型 →
-                  </button>
-                </div>
-                <select
-                  value={modelProfileId || defaultProfile?.id || ''}
-                  onChange={(e) => setModelProfileId(e.target.value)}
-                  className="h-9 w-full px-3 text-[13px] ui-radius"
-                  style={{
-                    backgroundColor: 'var(--bg-elevated)',
-                    border: '1px solid var(--border-hairline)',
-                  }}
-                >
-                  {llmProfiles.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({p.model}){p.is_default ? ' · 默认' : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="mb-1.5 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  预算上限 (USD)
-                </label>
-                <input
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-medium text-muted-foreground">预算上限 (USD)</label>
+                <Input
                   type="number"
                   min={1}
                   max={500}
                   value={budgetUsd}
                   onChange={(e) => setBudgetUsd(Number(e.target.value))}
-                  className="h-9 w-full px-3 font-mono-num text-[13px] ui-radius"
-                  style={{
-                    backgroundColor: 'var(--bg-elevated)',
-                    border: '1px solid var(--border-hairline)',
-                  }}
+                  className="font-mono tabular-nums"
                 />
               </div>
-              <div>
-                <label className="mb-1.5 block text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  墙钟截止时长 (分钟)
-                </label>
-                <input
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-medium text-muted-foreground">单目标并发上限</label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={16}
+                  value={maxConcurrency}
+                  onChange={(e) => setMaxConcurrency(Number(e.target.value))}
+                  className="font-mono tabular-nums"
+                />
+              </div>
+              <div className="col-span-2 space-y-1.5">
+                <label className="text-[11px] font-medium text-muted-foreground">墙钟截止时长 (分钟)</label>
+                <Input
                   type="number"
                   min={10}
                   max={720}
                   value={deadlineMinutes}
                   onChange={(e) => setDeadlineMinutes(Number(e.target.value))}
-                  className="h-9 w-full px-3 font-mono-num text-[13px] ui-radius"
-                  style={{
-                    backgroundColor: 'var(--bg-elevated)',
-                    border: '1px solid var(--border-hairline)',
-                  }}
+                  className="font-mono tabular-nums"
                 />
               </div>
-              <div
-                className="col-span-2 space-y-1.5 p-4 text-[12px] ui-radius"
-                style={{ backgroundColor: 'var(--bg-elevated)', border: '1px solid var(--border-hairline)' }}
-              >
-                <div className="label-meta">任务契约核对</div>
-                <div className="flex justify-between">
-                  <span style={{ color: 'var(--text-secondary)' }}>名称 / 类型</span>
-                  <span className="font-mono-num font-medium">{name} · {kind}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span style={{ color: 'var(--text-secondary)' }}>授权白名单</span>
-                  <span className="font-mono-num font-medium">{target}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span style={{ color: 'var(--text-secondary)' }}>验证门禁</span>
-                  <span className="font-mono-num" style={{ color: 'var(--sem-verified)' }}>L1–L4 Zero-FP Enforced</span>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
+            </CollapsibleContent>
+          </Collapsible>
 
-        {/* Footer */}
-        <div className="mt-6 flex items-center justify-between border-t pt-4" style={{ borderColor: 'var(--border-hairline)' }}>
-          <button
-            type="button"
-            disabled={step === 1}
-            onClick={() => setStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3) : s))}
-            className="rounded-full px-4 py-2 text-[12px] font-medium ui-radius disabled:opacity-30 hover:bg-[var(--bg-hover)]"
-            style={{ border: '1px solid var(--border-hairline)', color: 'var(--text-secondary)' }}
-          >
-            上一步
-          </button>
-
-          {step < 3 ? (
-            <button
-              type="button"
-              onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3)}
-              className="rounded-full px-4 py-2 text-[12px] font-medium"
-              style={{ backgroundColor: 'var(--cta-bg)', color: 'var(--cta-fg)' }}
-            >
-              下一步
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleFinish}
-              className="rounded-full px-4 py-2 text-[12px] font-medium"
-              style={{ backgroundColor: 'var(--cta-bg)', color: 'var(--cta-fg)' }}
-            >
-              创建并进入作战室
-            </button>
+          {!isLive && (
+            <Alert variant="warning">
+              <ShieldCheck className="size-4" />
+              <AlertDescription>
+                当前为 {health.mode === 'replay' ? 'Replay 只读归档' : 'Fixture 本地演示'} 模式，不会伪造任务创建。启动真实任务请连接 Live 控制面。
+              </AlertDescription>
+            </Alert>
           )}
-        </div>
-      </div>
-    </div>
+
+          {submitError && (
+            <Alert variant="destructive">
+              <AlertDescription className="font-mono">创建失败：{submitError}</AlertDescription>
+            </Alert>
+          )}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setNewMissionWizardOpen(false)}
+            >
+              取消
+            </Button>
+            <Button
+              type="submit"
+              disabled={!isLive || createMissionMutation.isPending}
+            >
+              {createMissionMutation.isPending
+                ? '正在创建…'
+                : isLive
+                  ? '创建并进入作战室'
+                  : '仅 Live 模式可创建'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

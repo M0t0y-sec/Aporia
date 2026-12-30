@@ -32,6 +32,24 @@
         "usage": {"$ref": "#/$defs/usage"}
       }
     },
+    "providerConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocol", "base_url", "model"],
+      "properties": {
+        "protocol": {"enum": ["openai", "anthropic"]},
+        "base_url": {"type": "string", "minLength": 1, "maxLength": 1024},
+        "model": {"type": "string", "minLength": 1, "maxLength": 256},
+        "api_keys": {"type": "array", "items": {"type": "string", "maxLength": 1024}, "maxItems": 16},
+        "max_tokens": {"type": "integer", "minimum": 1, "maximum": 200000},
+        "timeout_ms": {"type": "integer", "minimum": 1, "maximum": 600000},
+        "retry_base_ms": {"type": "integer", "minimum": 1, "maximum": 60000},
+        "max_retries": {"type": "integer", "minimum": 0, "maximum": 16},
+        "prefix_cache_enabled": {"type": "boolean"},
+        "max_tokens_field": {"enum": ["", "max_tokens", "max_completion_tokens"]},
+        "include_stream_usage": {"type": "boolean"}
+      }
+    },
     "runWorkerParams": {
       "type": "object",
       "additionalProperties": false,
@@ -39,9 +57,11 @@
       "properties": {
         "context": {"$ref": "#/$defs/context"},
         "prompt": {"type": "string", "minLength": 1, "maxLength": 131072},
+        "system_prompt": {"type": "string", "maxLength": 32768},
         "model": {"type": "string", "maxLength": 256},
         "tools": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 128}, "maxItems": 256},
-        "session_id": {"type": "string", "maxLength": 256}
+        "session_id": {"type": "string", "maxLength": 256},
+        "provider": {"$ref": "#/$defs/providerConfig"}
       }
     },
     "completeStructuredParams": {
@@ -53,7 +73,8 @@
         "role": {"type": "string", "enum": ["planner", "extractor", "supervisor", "refuter"]},
         "input": {"type": "object"},
         "output_schema": {"type": "object", "maxProperties": 128},
-        "model": {"type": "string", "maxLength": 256}
+        "model": {"type": "string", "maxLength": 256},
+        "provider": {"$ref": "#/$defs/providerConfig"}
       }
     },
     "cancelParams": {
@@ -138,7 +159,7 @@
     {
       "type": "object", "additionalProperties": false,
       "required": ["jsonrpc", "method", "params"],
-      "properties": {"jsonrpc": {"const": "2.0"}, "method": {"enum": ["worker_delta", "tool_call_started", "tool_result", "usage", "terminal", "bridge_error"]}, "params": {"type": "object", "required": ["context"], "properties": {"context": {"$ref": "#/$defs/context"}, "delta": {"type": "string", "maxLength": 16384}, "tool_name": {"type": "string", "maxLength": 128}, "result": {"$ref": "#/$defs/toolResult"}, "usage": {"$ref": "#/$defs/usage"}, "terminal": {"$ref": "#/$defs/terminal"}, "error": {"$ref": "#/$defs/error"}}, "additionalProperties": true}}
+      "properties": {"jsonrpc": {"const": "2.0"}, "method": {"enum": ["worker_delta", "tool_call_started", "tool_result", "usage", "terminal", "bridge_error"]}, "params": {"type": "object", "required": ["context"], "properties": {"context": {"$ref": "#/$defs/context"}, "delta": {"type": "string", "maxLength": 16384}, "channel": {"enum": ["thinking", "content"]}, "tool_name": {"type": "string", "maxLength": 128}, "result": {"$ref": "#/$defs/toolResult"}, "usage": {"$ref": "#/$defs/usage"}, "terminal": {"$ref": "#/$defs/terminal"}, "error": {"$ref": "#/$defs/error"}}, "additionalProperties": true}}
     }
   ]
 }

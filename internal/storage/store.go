@@ -19,7 +19,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 1
+const schemaVersion = 5
 
 const schemaSQL = `
 CREATE TABLE events (
@@ -69,12 +69,22 @@ type Store struct {
 	closeOnce    sync.Once
 	closeErr     error
 	startupClean CleanupResult
+
+	subMu       sync.RWMutex
+	subscribers map[uint64]eventSubscriber
+	nextSubID   uint64
+}
+
+type eventSubscriber struct {
+	runID string
+	ch    chan Event
 }
 
 type writeRequest struct {
 	ctx                context.Context
 	event              Event
 	generatedCreatedAt bool
+	customFn           func(ctx context.Context, tx *sql.Tx) error
 	result             chan writeResponse
 }
 
@@ -116,12 +126,13 @@ func Open(ctx context.Context, config Config) (*Store, error) {
 		return nil, err
 	}
 	store := &Store{
-		config:     normalized,
-		artifacts:  artifacts,
-		writerDB:   writerDB,
-		readerDB:   writerDB,
-		stop:       make(chan struct{}),
-		writerDone: make(chan struct{}),
+		config:      normalized,
+		artifacts:   artifacts,
+		writerDB:    writerDB,
+		readerDB:    writerDB,
+		stop:        make(chan struct{}),
+		writerDone:  make(chan struct{}),
+		subscribers: make(map[uint64]eventSubscriber),
 	}
 
 	cleanupOpen := func(openErr error) (*Store, error) {
@@ -271,8 +282,13 @@ func (store *Store) ListEvents(ctx context.Context, filter EventFilter) ([]Event
 	if filter.AfterSequence < 0 {
 		return nil, fmt.Errorf("%w: after_sequence must not be negative", ErrInvalidEvent)
 	}
+	if filter.Tail < 0 {
+		return nil, fmt.Errorf("%w: tail must not be negative", ErrInvalidEvent)
+	}
 	limit := filter.Limit
-	if limit <= 0 {
+	if filter.Tail > 0 {
+		limit = filter.Tail
+	} else if limit <= 0 {
 		limit = DefaultEventLimit
 	}
 	if limit > MaxEventLimit {
@@ -294,7 +310,30 @@ func (store *Store) ListEvents(ctx context.Context, filter EventFilter) ([]Event
 		query += ` AND run_id = ?`
 		arguments = append(arguments, filter.RunID)
 	}
-	query += ` ORDER BY sequence ASC LIMIT ?`
+	if len(filter.ExcludeEventTypes) > 0 {
+		seen := make(map[string]struct{}, len(filter.ExcludeEventTypes))
+		placeholders := make([]string, 0, len(filter.ExcludeEventTypes))
+		for _, raw := range filter.ExcludeEventTypes {
+			evType := strings.TrimSpace(raw)
+			if evType == "" {
+				continue
+			}
+			if _, ok := seen[evType]; ok {
+				continue
+			}
+			seen[evType] = struct{}{}
+			placeholders = append(placeholders, "?")
+			arguments = append(arguments, evType)
+		}
+		if len(placeholders) > 0 {
+			query += ` AND event_type NOT IN (` + strings.Join(placeholders, ",") + `)`
+		}
+	}
+	if filter.Tail > 0 {
+		query += ` ORDER BY sequence DESC LIMIT ?`
+	} else {
+		query += ` ORDER BY sequence ASC LIMIT ?`
+	}
 	arguments = append(arguments, limit)
 
 	rows, err := store.readerDB.QueryContext(ctx, query, arguments...)
@@ -314,12 +353,13 @@ func (store *Store) ListEvents(ctx context.Context, filter EventFilter) ([]Event
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("storage: list events: %w", err)
 	}
-	for index := range events {
-		refs, err := readArtifactRefs(ctx, store.readerDB, events[index].EventID)
-		if err != nil {
-			return nil, err
+	if filter.Tail > 0 {
+		for left, right := 0, len(events)-1; left < right; left, right = left+1, right-1 {
+			events[left], events[right] = events[right], events[left]
 		}
-		events[index].Artifacts = refs
+	}
+	if err := readArtifactRefsBatch(ctx, store.readerDB, events); err != nil {
+		return nil, err
 	}
 	return events, nil
 }
@@ -380,8 +420,96 @@ func (store *Store) dispatchWrite(request writeRequest) {
 		request.result <- writeResponse{err: err}
 		return
 	}
+	if request.customFn != nil {
+		err := store.runCustomTx(request.ctx, request.customFn)
+		request.result <- writeResponse{err: err}
+		return
+	}
 	result, err := store.writeEvent(request)
+	if err == nil && result.Inserted {
+		ev := request.event
+		ev.Sequence = result.Sequence
+		store.publishEvent(ev)
+	}
 	request.result <- writeResponse{result: result, err: err}
+}
+
+func (store *Store) runCustomTx(ctx context.Context, fn func(ctx context.Context, tx *sql.Tx) error) error {
+	tx, err := store.writerDB.BeginTx(ctx, &sql.TxOptions{})
+	if err != nil {
+		return fmt.Errorf("storage: begin transaction: %w", err)
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+	if err := fn(ctx, tx); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("storage: commit transaction: %w", err)
+	}
+	return nil
+}
+
+func (store *Store) execWrite(ctx context.Context, fn func(ctx context.Context, tx *sql.Tx) error) error {
+	if ctx == nil {
+		return errors.New("storage: nil context")
+	}
+	store.stateMu.RLock()
+	defer store.stateMu.RUnlock()
+	if store.closed {
+		return ErrClosed
+	}
+	response := make(chan writeResponse, 1)
+	req := writeRequest{ctx: ctx, customFn: fn, result: response}
+	select {
+	case store.queue <- req:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	select {
+	case res := <-response:
+		return res.err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// Subscribe registers a live event stream listener for runID (or all runs if empty).
+// Drops oldest/excess notifications instead of blocking the SQLite writer.
+func (store *Store) Subscribe(runID string) (<-chan Event, func()) {
+	ch := make(chan Event, 256)
+	store.subMu.Lock()
+	store.nextSubID++
+	id := store.nextSubID
+	if store.subscribers == nil {
+		store.subscribers = make(map[uint64]eventSubscriber)
+	}
+	store.subscribers[id] = eventSubscriber{runID: runID, ch: ch}
+	store.subMu.Unlock()
+	var once sync.Once
+	cancel := func() {
+		once.Do(func() {
+			store.subMu.Lock()
+			delete(store.subscribers, id)
+			store.subMu.Unlock()
+		})
+	}
+	return ch, cancel
+}
+
+func (store *Store) publishEvent(event Event) {
+	store.subMu.RLock()
+	defer store.subMu.RUnlock()
+	for _, sub := range store.subscribers {
+		if sub.runID != "" && sub.runID != event.RunID {
+			continue
+		}
+		select {
+		case sub.ch <- event:
+		default:
+		}
+	}
 }
 
 func (store *Store) writeEvent(request writeRequest) (AppendResult, error) {
@@ -454,6 +582,10 @@ func (store *Store) writeEvent(request writeRequest) (AppendResult, error) {
 		}
 	}
 
+	if err := applyProjectionTx(request.ctx, tx, request.event, sequence); err != nil {
+		return AppendResult{}, fmt.Errorf("storage: project event %s: %w", request.event.EventType, err)
+	}
+
 	if err := tx.Commit(); err != nil {
 		return AppendResult{}, fmt.Errorf("storage: commit event: %w", err)
 	}
@@ -509,12 +641,41 @@ func (store *Store) configureAndMigrate(ctx context.Context) error {
 		if _, err := tx.ExecContext(ctx, schemaSQL); err != nil {
 			return fmt.Errorf("storage: create schema: %w", err)
 		}
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
-			return fmt.Errorf("storage: set schema version: %w", err)
+		if _, err := tx.ExecContext(ctx, projectionSchemaSQL); err != nil {
+			return fmt.Errorf("storage: create projection schema: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, providerSchemaSQL); err != nil {
+			return fmt.Errorf("storage: create provider schema: %w", err)
+		}
+	case 1:
+		if _, err := tx.ExecContext(ctx, projectionSchemaSQL); err != nil {
+			return fmt.Errorf("storage: migrate projection schema: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, providerSchemaSQL); err != nil {
+			return fmt.Errorf("storage: migrate provider schema: %w", err)
+		}
+	case 2:
+		if err := migrateV2ToV3Tx(ctx, tx); err != nil {
+			return fmt.Errorf("storage: migrate v2 to v3: %w", err)
+		}
+		fallthrough
+	case 3:
+		if err := migrateV3ToV4Tx(ctx, tx); err != nil {
+			return fmt.Errorf("storage: migrate v3 to v4: %w", err)
+		}
+		fallthrough
+	case 4:
+		if err := migrateV4ToV5Tx(ctx, tx); err != nil {
+			return fmt.Errorf("storage: migrate v4 to v5: %w", err)
 		}
 	case schemaVersion:
 	default:
 		return fmt.Errorf("%w: got %d, supported %d", ErrUnsupportedSchema, version, schemaVersion)
+	}
+	if version != schemaVersion {
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
+			return fmt.Errorf("storage: set schema version: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("storage: commit schema transaction: %w", err)
@@ -773,6 +934,76 @@ func readArtifactRefs(ctx context.Context, queryer interface {
 		return nil, fmt.Errorf("storage: iterate artifact references: %w", err)
 	}
 	return refs, nil
+}
+
+func readArtifactRefsBatch(ctx context.Context, queryer interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, events []Event) error {
+	if len(events) == 0 {
+		return nil
+	}
+	refsByID := make(map[string][]ArtifactRef, len(events))
+	const chunkSize = 500
+	for start := 0; start < len(events); start += chunkSize {
+		end := start + chunkSize
+		if end > len(events) {
+			end = len(events)
+		}
+		placeholders := make([]string, 0, end-start)
+		args := make([]any, 0, end-start)
+		for i := start; i < end; i++ {
+			placeholders = append(placeholders, "?")
+			args = append(args, events[i].EventID)
+		}
+		rows, err := queryer.QueryContext(
+			ctx,
+			`SELECT event_id, artifact_hash, byte_size, preview, media_type, line_count, redaction_state
+			 FROM artifact_references
+			 WHERE event_id IN (`+strings.Join(placeholders, ",")+`)
+			 ORDER BY event_id ASC, position ASC`,
+			args...,
+		)
+		if err != nil {
+			return fmt.Errorf("storage: batch query artifact references: %w", err)
+		}
+		for rows.Next() {
+			var eventID string
+			var ref ArtifactRef
+			var lineCount sql.NullInt64
+			if err := rows.Scan(
+				&eventID,
+				&ref.ArtifactHash,
+				&ref.ByteSize,
+				&ref.Preview,
+				&ref.MediaType,
+				&lineCount,
+				&ref.RedactionState,
+			); err != nil {
+				_ = rows.Close()
+				return fmt.Errorf("storage: scan batch artifact reference: %w", err)
+			}
+			if lineCount.Valid {
+				value := lineCount.Int64
+				ref.LineCount = &value
+			}
+			refsByID[eventID] = append(refsByID[eventID], ref)
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("storage: iterate batch artifact references: %w", err)
+		}
+		if err := rows.Close(); err != nil {
+			return fmt.Errorf("storage: close batch artifact references: %w", err)
+		}
+	}
+	for i := range events {
+		if refs, ok := refsByID[events[i].EventID]; ok {
+			events[i].Artifacts = refs
+		} else {
+			events[i].Artifacts = []ArtifactRef{}
+		}
+	}
+	return nil
 }
 
 func eventsMatch(request writeRequest, existing Event, existingRefs []ArtifactRef) (bool, error) {

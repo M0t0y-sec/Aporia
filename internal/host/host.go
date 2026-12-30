@@ -13,6 +13,7 @@ import (
 	"io"
 	"os/exec"
 	"sync"
+	"unicode/utf8"
 
 	"aporia/internal/contracts"
 	"aporia/internal/storage"
@@ -36,10 +37,37 @@ type rpcResponse struct {
 	Error   *rpcError       `json:"error,omitempty"`
 }
 
-type rpcError struct {
+// RPCError is the structured JSON-RPC error payload shared with pi-bridge.
+type RPCError struct {
 	Code      string `json:"code"`
 	Message   string `json:"message"`
 	Retryable bool   `json:"retryable"`
+}
+
+type rpcError = RPCError
+
+// ToolCallRequest is passed to an injected ToolExecutor for host-authorized execution.
+type ToolCallRequest struct {
+	CallbackID string
+	RunID      string
+	Epoch      uint64
+	ToolName   string
+	Arguments  map[string]any
+	Attempt    int
+}
+
+// ToolCallResponse is returned by an injected ToolExecutor and forwarded to pi-bridge.
+type ToolCallResponse struct {
+	Status    string                `json:"status"`
+	Summary   string                `json:"summary"`
+	Artifacts []storage.ArtifactRef `json:"artifacts"`
+	Error     *RPCError             `json:"error,omitempty"`
+}
+
+// ToolExecutor executes authorized tool callbacks on the Go host side.
+// When Host.Executor is nil, Host stays fail-closed (v0.1 offline behavior).
+type ToolExecutor interface {
+	ExecuteTool(ctx context.Context, req ToolCallRequest) ToolCallResponse
 }
 
 type contextEnvelope struct {
@@ -73,13 +101,17 @@ type EventSink interface {
 }
 
 type Host struct {
-	Input       io.Reader
-	Output      io.Writer
-	Store       EventSink
-	RunID       string
-	Epoch       uint64
-	StopOnID    string
-	baseContext contextEnvelope
+	Input          io.Reader
+	Output         io.Writer
+	Store          EventSink
+	RunID          string
+	Epoch          uint64
+	StopOnID       string
+	Executor                 ToolExecutor
+	OnNotification           func(method string, rawFrame []byte)
+	SuppressDeltaPersistence bool
+	LastResponse             json.RawMessage
+	baseContext    contextEnvelope
 
 	writeMu sync.Mutex
 }
@@ -132,8 +164,13 @@ func (host *Host) Serve(ctx context.Context) error {
 				if err := json.Unmarshal(frame, &notification); err != nil || !host.contextMatches(notification.Params.Context) || notification.Params.Context.RequestID != host.StopOnID {
 					return ErrNotificationContext
 				}
-				if err := host.persistBridgeMessage(ctx, method, summarizeNotification(method, frame)); err != nil {
-					return err
+				if !(host.SuppressDeltaPersistence && method == "worker_delta") {
+					if err := host.persistBridgeMessage(ctx, method, summarizeNotification(method, frame)); err != nil {
+						return err
+					}
+				}
+				if host.OnNotification != nil {
+					host.OnNotification(method, append([]byte(nil), frame...))
 				}
 				continue
 			}
@@ -156,6 +193,7 @@ func (host *Host) Serve(ctx context.Context) error {
 					return err
 				}
 				if host.StopOnID != "" && response.ID == host.StopOnID {
+					host.LastResponse = append(json.RawMessage(nil), frame...)
 					return nil
 				}
 				continue
@@ -209,20 +247,87 @@ func (host *Host) handleToolCall(ctx context.Context, request rpcRequest) error 
 	if err != nil {
 		return err
 	}
-	if err := host.persistBridgeMessage(ctx, request.Method, safePayload); err != nil {
+	if host.Executor == nil {
+		if err := host.persistBridgeMessage(ctx, request.Method, safePayload); err != nil {
+			return err
+		}
+		result := callbackResult{
+			Status:    "error",
+			Summary:   "tool execution is disabled in the v0.1 host",
+			Artifacts: []storage.ArtifactRef{},
+			Error:     &rpcError{Code: "tool_error", Message: "no lab-only executor is configured", Retryable: false},
+		}
+		encoded, err := json.Marshal(result)
+		if err != nil {
+			return err
+		}
+		return host.write(rpcResponse{JSONRPC: "2.0", ID: request.ID, Result: encoded})
+	}
+
+	if err := host.persistBridgeEvent(ctx, "bridge.tool_call_requested", safePayload, nil); err != nil {
 		return err
 	}
-	result := callbackResult{
-		Status:    "error",
-		Summary:   "tool execution is disabled in the v0.1 host",
-		Artifacts: []storage.ArtifactRef{},
-		Error:     &rpcError{Code: "tool_error", Message: "no lab-only executor is configured", Retryable: false},
+	resp := host.Executor.ExecuteTool(ctx, ToolCallRequest{
+		CallbackID: request.ID,
+		RunID:      params.Context.RunID,
+		Epoch:      uint64(params.Context.Epoch),
+		ToolName:   params.ToolName,
+		Arguments:  params.Arguments,
+		Attempt:    params.Attempt,
+	})
+	if resp.Artifacts == nil {
+		resp.Artifacts = []storage.ArtifactRef{}
 	}
-	encoded, err := json.Marshal(result)
+	switch resp.Status {
+	case "ok", "error", "cancelled", "deadline_exceeded":
+	default:
+		resp.Status = "error"
+		if resp.Error == nil {
+			resp.Error = &rpcError{Code: "tool_error", Message: "executor returned invalid status", Retryable: false}
+		}
+	}
+	resp.Summary = clipRunes(resp.Summary, 4096)
+
+	summaryDigest := sha256.Sum256([]byte(resp.Summary))
+	completedPayload, err := json.Marshal(map[string]any{
+		"callback_id":       request.ID,
+		"parent_request_id": host.StopOnID,
+		"run_id":            params.Context.RunID,
+		"epoch":             params.Context.Epoch,
+		"tool_name":         params.ToolName,
+		"attempt":           params.Attempt,
+		"status":            resp.Status,
+		"summary_sha256":    hex.EncodeToString(summaryDigest[:]),
+		"summary_bytes":     len(resp.Summary),
+		"artifact_count":    len(resp.Artifacts),
+	})
+	if err != nil {
+		return err
+	}
+	if err := host.persistBridgeEvent(ctx, "bridge.tool_call_completed", completedPayload, resp.Artifacts); err != nil {
+		return err
+	}
+	encoded, err := json.Marshal(callbackResult{
+		Status:    resp.Status,
+		Summary:   resp.Summary,
+		Artifacts: resp.Artifacts,
+		Error:     resp.Error,
+	})
 	if err != nil {
 		return err
 	}
 	return host.write(rpcResponse{JSONRPC: "2.0", ID: request.ID, Result: encoded})
+}
+
+func clipRunes(value string, maxRunes int) string {
+	if !utf8.ValidString(value) {
+		value = string(bytes.ToValidUTF8([]byte(value), []byte("?")))
+	}
+	runes := []rune(value)
+	if len(runes) <= maxRunes {
+		return value
+	}
+	return string(runes[:maxRunes])
 }
 
 func (host *Host) contextMatches(value contextEnvelope) bool {
@@ -235,6 +340,10 @@ func (host *Host) persistBridgeMessage(ctx context.Context, kind string, payload
 	} else {
 		kind = "bridge." + kind
 	}
+	return host.persistBridgeEvent(ctx, kind, payload, nil)
+}
+
+func (host *Host) persistBridgeEvent(ctx context.Context, eventType string, payload json.RawMessage, artifacts []storage.ArtifactRef) error {
 	id, err := eventID()
 	if err != nil {
 		return err
@@ -242,9 +351,10 @@ func (host *Host) persistBridgeMessage(ctx context.Context, kind string, payload
 	_, err = host.Store.AppendEvent(ctx, storage.Event{
 		EventID:   id,
 		RunID:     host.RunID,
-		EventType: kind,
+		EventType: eventType,
 		Epoch:     host.Epoch,
 		Payload:   append(json.RawMessage(nil), payload...),
+		Artifacts: artifacts,
 	})
 	return err
 }

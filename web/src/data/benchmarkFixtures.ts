@@ -1,9 +1,11 @@
+import { validateTraceText } from '../api/benchmarkArchive';
 import type {
   BenchmarkGoldenSummary,
   BenchmarkScenariosDoc,
   ContractBenchmarkResult,
   ContractBenchmarkSuite,
   ContractEvidenceFinding,
+  SavedBenchmarkRun,
 } from '../types/aporia';
 
 /**
@@ -481,3 +483,210 @@ export const REPO_BENCH_TRACE_ARTIFACT_GATE_JSONL = `{"seq":1,"event_id":"499546
 {"seq":11,"event_id":"worker_tool_artifact-gate-2","run_id":"bench-worker-artifact-001","epoch":0,"actor":"benchmark","event_type":"gate.retest_pending","created_at":"2026-12-25T08:58:21.9799152Z","payload_sha256":"c103ae2158736a9faa3e1ac9d16ff5e054c6efb9c3b7af643756d21b5dff03a0","payload_bytes":60}
 {"seq":12,"event_id":"worker_tool_artifact-gate-3","run_id":"bench-worker-artifact-001","epoch":0,"actor":"benchmark","event_type":"gate.needs_human","created_at":"2026-12-25T08:58:21.9822043Z","payload_sha256":"f3ae11cd5b222052eb96cf96c9b6e75f106f8934fb84fac9245d54b35e8882c8","payload_bytes":57}
 {"seq":13,"event_id":"worker_tool_artifact-gate-4","run_id":"bench-worker-artifact-001","epoch":0,"actor":"benchmark","event_type":"gate.proposed","created_at":"2026-12-25T08:58:21.9843263Z","payload_sha256":"e10810e2d5bc826ae53f0651f89aa8dfd3d4116d9dea565552d30f920d7f9970","payload_bytes":55}`;
+
+export const REPO_RUN_3635436886_SUMMARY: BenchmarkGoldenSummary = {
+  ...REPO_GOLDEN_SUMMARY_V01,
+  scenarios: [
+    { scenario_id: 'structured_planner_ok', passed: true, latency_ms: 69 },
+    { scenario_id: 'worker_no_tool', passed: true, latency_ms: 57 },
+    { scenario_id: 'worker_tool_denied', passed: true, latency_ms: 61 },
+    { scenario_id: 'worker_tool_artifact', passed: true, latency_ms: 74 },
+    { scenario_id: 'deadline_pending_callback', passed: true, latency_ms: 142 },
+    { scenario_id: 'operator_cancel', passed: true, latency_ms: 62 },
+    { scenario_id: 'stdin_eof', passed: true, latency_ms: 55 },
+    { scenario_id: 'malformed_frame', passed: true, latency_ms: 14 },
+    { scenario_id: 'cross_run_frame', passed: true, latency_ms: 13 },
+    { scenario_id: 'idempotent_replay', passed: true, latency_ms: 16 },
+    { scenario_id: 'event_conflict', passed: true, latency_ms: 15 },
+    { scenario_id: 'artifact_orphan_cleanup', passed: true, latency_ms: 25 },
+  ],
+  p50_latency_ms: 55,
+  p95_latency_ms: 142,
+  golden_match: true,
+};
+
+export const REPO_RUN_357255639_SUMMARY: BenchmarkGoldenSummary = {
+  ...REPO_GOLDEN_SUMMARY_V01,
+  event_count: 40,
+  terminal_counts: {
+    completed: 3,
+    failed: 2,
+    cancelled: 1,
+    deadline_exceeded: 1,
+  },
+  usage: {
+    input_tokens: 163,
+    cached_input_tokens: 0,
+    uncached_input_tokens: 163,
+    output_tokens: 39,
+  },
+  scenarios: [
+    { scenario_id: 'structured_planner_ok', passed: true, latency_ms: 82 },
+    { scenario_id: 'worker_no_tool', passed: true, latency_ms: 68 },
+    { scenario_id: 'worker_tool_denied', passed: true, latency_ms: 72 },
+    { scenario_id: 'worker_tool_artifact', passed: true, latency_ms: 113 },
+    { scenario_id: 'deadline_pending_callback', passed: true, latency_ms: 193 },
+    { scenario_id: 'operator_cancel', passed: true, latency_ms: 100 },
+    { scenario_id: 'stdin_eof', passed: true, latency_ms: 114 },
+    { scenario_id: 'malformed_frame', passed: true, latency_ms: 33 },
+    { scenario_id: 'cross_run_frame', passed: true, latency_ms: 20 },
+    { scenario_id: 'idempotent_replay', passed: true, latency_ms: 28 },
+    { scenario_id: 'event_conflict', passed: true, latency_ms: 26 },
+    { scenario_id: 'artifact_orphan_cleanup', passed: true, latency_ms: 35 },
+  ],
+  p50_latency_ms: 68,
+  p95_latency_ms: 193,
+  golden_match: true,
+};
+
+export const REPO_RUN_1990578388_SUMMARY: BenchmarkGoldenSummary = {
+  ...REPO_GOLDEN_SUMMARY_V01,
+  event_count: 40,
+  terminal_counts: {
+    completed: 3,
+    failed: 2,
+    cancelled: 1,
+    deadline_exceeded: 1,
+  },
+  usage: {
+    input_tokens: 163,
+    cached_input_tokens: 0,
+    uncached_input_tokens: 163,
+    output_tokens: 39,
+  },
+  scenarios: [
+    { scenario_id: 'structured_planner_ok', passed: true, latency_ms: 60 },
+    { scenario_id: 'worker_no_tool', passed: true, latency_ms: 58 },
+    { scenario_id: 'worker_tool_denied', passed: true, latency_ms: 65 },
+    { scenario_id: 'worker_tool_artifact', passed: true, latency_ms: 72 },
+    { scenario_id: 'deadline_pending_callback', passed: true, latency_ms: 157 },
+    { scenario_id: 'operator_cancel', passed: true, latency_ms: 77 },
+    { scenario_id: 'stdin_eof', passed: true, latency_ms: 58 },
+    { scenario_id: 'malformed_frame', passed: true, latency_ms: 15 },
+    { scenario_id: 'cross_run_frame', passed: true, latency_ms: 14 },
+    { scenario_id: 'idempotent_replay', passed: true, latency_ms: 18 },
+    { scenario_id: 'event_conflict', passed: true, latency_ms: 17 },
+    { scenario_id: 'artifact_orphan_cleanup', passed: true, latency_ms: 25 },
+  ],
+  p50_latency_ms: 58,
+  p95_latency_ms: 157,
+  golden_match: false,
+};
+
+const BASE_BUNDLED_TRACES: Record<string, string> = {
+  worker_tool_artifact: REPO_BENCH_TRACE_ARTIFACT_GATE_JSONL,
+  worker_tool_denied: REPO_BENCH_TRACE_TOOL_DENIED_JSONL,
+  idempotent_replay: REPO_BENCH_TRACE_IDEMPOTENT_REPLAY_JSONL,
+};
+
+function auditBundledMap(traces: Record<string, string>) {
+  const out: Record<string, ReturnType<typeof validateTraceText>> = {};
+  for (const [id, text] of Object.entries(traces)) {
+    out[id] = validateTraceText(id, `${id}.jsonl`, text, null);
+  }
+  return out;
+}
+
+export const INITIAL_BENCHMARK_RUNS: SavedBenchmarkRun[] = [
+  {
+    id: REPO_LATEST_RUN_ID,
+    label: `${REPO_LATEST_RUN_ID} (最新本地实测)`,
+    source: 'repo_snapshot',
+    recorded_at: '2026-12-25 16:58',
+    summary: REPO_LATEST_RUN_SUMMARY_V01,
+    traces: BASE_BUNDLED_TRACES,
+    file_audits: auditBundledMap(BASE_BUNDLED_TRACES),
+  },
+  {
+    id: 'run-3635436886',
+    label: 'run-3635436886 (本地实测)',
+    source: 'repo_snapshot',
+    recorded_at: '2026-12-25 16:52',
+    summary: REPO_RUN_3635436886_SUMMARY,
+    traces: BASE_BUNDLED_TRACES,
+    file_audits: auditBundledMap(BASE_BUNDLED_TRACES),
+  },
+  {
+    id: 'run-357255639',
+    label: 'run-357255639 (旧基线 · 163 in)',
+    source: 'repo_snapshot',
+    recorded_at: '2026-12-25 16:49',
+    summary: REPO_RUN_357255639_SUMMARY,
+    traces: {},
+    file_audits: {},
+  },
+  {
+    id: 'run-1990578388',
+    label: 'run-1990578388 (golden_match=false)',
+    source: 'repo_snapshot',
+    recorded_at: '2026-12-25 16:39',
+    summary: REPO_RUN_1990578388_SUMMARY,
+    traces: {},
+    file_audits: {},
+  },
+];
+
+const FAILED_ARTIFACT_TRACE = `{"seq":1,"event_id":"fail-art-1","run_id":"bench-worker-artifact-001","epoch":0,"actor":"bridge","event_type":"bridge.worker_delta","created_at":"2026-12-25T10:00:00Z","payload_sha256":"b2f834d7d25c87552ee2c39986be37adc525a44c98a881ea94a7966666a8cb64","payload_bytes":289}
+{"seq":2,"event_id":"fail-art-2","run_id":"other-run-leaked","epoch":0,"actor":"bridge","event_type":"bridge.tool_call_started","created_at":"2026-12-25T10:00:01Z","payload_sha256":"d8d6795634f3e0a9a9dd8522f77f742088e3995bc0f56491a434dc77d715e2f2","payload_bytes":232}
+{"seq":3,"event_id":"fail-art-3","run_id":"bench-worker-artifact-001","epoch":0,"actor":"bridge","event_type":"bridge.response","created_at":"2026-12-25T10:00:02Z","payload_sha256":"9e43c0e7bb296af15dbe6eb4c4604d0bc05f02eddbefad533437795490768b52","payload_bytes":339,"usage":{"input_tokens":50,"cached_input_tokens":10,"uncached_input_tokens":20,"output_tokens":9},"terminal_status":"failed"}
+{malformed_json_frame`;
+
+const FAILED_CONFLICT_TRACE = `{"seq":1,"event_id":"event-fixed-002","run_id":"bench-conflict-001","epoch":0,"actor":"benchmark","event_type":"state_transition","created_at":"2026-12-25T10:00:00Z","payload_sha256":"e398848a61f020158676ca16bba062c68140e4d068a39df12497f477a20c4f73","payload_bytes":13}
+{"seq":1,"event_id":"event-fixed-002","run_id":"bench-conflict-001","epoch":0,"actor":"benchmark","event_type":"state_transition","created_at":"2026-12-25T10:00:01Z","payload_sha256":"e398848a61f020158676ca16bba062c68140e4d068a39df12497f477a20c4f73","payload_bytes":13,"replay_outcome":"conflict"}`;
+
+const FAILED_DEMO_TRACES: Record<string, string> = {
+  worker_tool_artifact: FAILED_ARTIFACT_TRACE,
+  event_conflict: FAILED_CONFLICT_TRACE,
+};
+
+/**
+ * Explicit synthetic failing report sample for testing unconditional
+ * line-level trace validation & score/token/latency regression diffing.
+ */
+export const SYNTHETIC_FAILED_RUN_DEMO: SavedBenchmarkRun = {
+  id: 'demo-failed-report',
+  label: '合成失败诊断样本 (10/12 · 含行级错误)',
+  source: 'synthetic_failure_demo',
+  recorded_at: '合成样本',
+  summary: {
+    ...REPO_GOLDEN_SUMMARY_V01,
+    scenario_passed: 10,
+    scenario_failed: 2,
+    event_count: 39,
+    usage: {
+      input_tokens: 214,
+      cached_input_tokens: 10,
+      uncached_input_tokens: 204,
+      output_tokens: 48,
+    },
+    scenarios: [
+      { scenario_id: 'structured_planner_ok', passed: true, latency_ms: 74 },
+      { scenario_id: 'worker_no_tool', passed: true, latency_ms: 68 },
+      { scenario_id: 'worker_tool_denied', passed: true, latency_ms: 82 },
+      {
+        scenario_id: 'worker_tool_artifact',
+        passed: false,
+        latency_ms: 148,
+        error: 'trace validation failed: context_mismatch, usage_imbalance, invalid_json',
+      },
+      { scenario_id: 'deadline_pending_callback', passed: true, latency_ms: 186 },
+      { scenario_id: 'operator_cancel', passed: true, latency_ms: 63 },
+      { scenario_id: 'stdin_eof', passed: true, latency_ms: 58 },
+      { scenario_id: 'malformed_frame', passed: true, latency_ms: 16 },
+      { scenario_id: 'cross_run_frame', passed: true, latency_ms: 15 },
+      { scenario_id: 'idempotent_replay', passed: true, latency_ms: 19 },
+      {
+        scenario_id: 'event_conflict',
+        passed: false,
+        latency_ms: 49,
+        error: 'replay outcome conflict mismatches identical payload digest',
+      },
+      { scenario_id: 'artifact_orphan_cleanup', passed: true, latency_ms: 31 },
+    ],
+    p50_latency_ms: 63,
+    p95_latency_ms: 186,
+    golden_match: false,
+  },
+  traces: FAILED_DEMO_TRACES,
+  file_audits: auditBundledMap(FAILED_DEMO_TRACES),
+};

@@ -55,7 +55,13 @@ export interface StorageEvent {
  * ============================================================ */
 
 export type MissionKind = 'web_blackbox' | 'whitebox_audit' | 'binary_analysis';
-export type MissionStatus = 'running' | 'paused' | 'awaiting_approval' | 'completed' | 'aborted';
+export type MissionStatus =
+  | 'running'
+  | 'paused'
+  | 'awaiting_approval'
+  | 'completed'
+  | 'aborted'
+  | 'failed';
 export type ScopePolicyMode = 'STRICT' | 'LAB_SANDBOX';
 
 export interface MissionAsset {
@@ -95,7 +101,7 @@ export interface WorkerNode {
   sandbox_network: 'egress_proxy_strict' | 'mitm_recorded';
 }
 
-export type FactKind = 'host' | 'service' | 'cred' | 'vuln' | 'loot' | 'flag' | 'note';
+export type FactKind = 'host' | 'service' | 'endpoint' | 'cred' | 'vuln' | 'loot' | 'note';
 export type FactState = 'active' | 'superseded' | 'invalidated';
 export type FactSource = 'target_response' | 'tool_output' | 'inference' | 'human';
 
@@ -174,6 +180,15 @@ export interface RefuterCheck {
   negative_knowledge_id?: string;
 }
 
+export type FindingAdjudicationVerdict = 'verified' | 'refuted' | 'needs_human';
+
+export interface ImpactProof {
+  kind?: string;
+  summary?: string;
+  artifact_hash?: string;
+  preview?: string;
+}
+
 export interface EvidenceFinding {
   finding_id: string;
   mission_id: string;
@@ -187,8 +202,9 @@ export interface EvidenceFinding {
   verification_level: VerificationLevel; // L0..L4
   retest_status: 'pending' | 'passed' | 'failed' | 'needs_human';
   refuter_status: 'pending' | 'supported' | 'refuted';
-  state: 'hypothesis' | 'observed' | 'verified' | 'refuted';
+  state: 'hypothesis' | 'proposed' | 'observed' | 'verified' | 'refuted';
   receipts: EvidenceReceipt[];
+  impact_proof?: string | ImpactProof;
   reproduction_spec: ReproductionSpec;
   refuter_checks: RefuterCheck[];
   seq: number;
@@ -296,7 +312,7 @@ export interface ScopeRule {
   id: string;
   effect: 'allow' | 'deny';
   pattern: string;
-  kind: 'cidr' | 'domain' | 'url_prefix' | 'tool';
+  kind: 'cidr' | 'domain' | 'url_prefix' | 'port' | 'tool';
   note: string;
 }
 
@@ -319,7 +335,12 @@ export interface Mission {
   name: string;
   kind: MissionKind;
   goal: string;
+  target?: string;
+  model_profile_id?: string;
   status: MissionStatus;
+  status_reason?: string;
+  failure_reason?: string;
+  last_error?: string;
   epoch: number;
   current_seq: number;
   created_at: string;
@@ -337,14 +358,84 @@ export interface Mission {
   turn_usage: TurnUsageSample[];
 }
 
+export type ControlPlaneMode = 'live' | 'replay' | 'fixture';
+
 export interface SystemHealth {
-  mode: 'fixture' | 'replay' | 'live';
+  mode: ControlPlaneMode;
+  data_source?: 'control_plane' | 'benchmark_archive' | 'local_fixture';
   go_control_plane: 'online' | 'offline_fixture' | 'degraded';
   pi_bridge: 'ready' | 'mock_only' | 'offline';
   sqlite_wal: 'healthy' | 'offline';
-  docker_sandbox: 'active' | 'disabled_v01' | 'offline';
+  docker_sandbox: 'active' | 'lab_local' | 'disabled_v01' | 'offline';
   api_base_url: string;
   last_checked: string;
+  run_count?: number;
+  trace_integrity?: 'legacy' | 'sha256';
+}
+
+/* ============================================================
+ * 2.5 Archive API & Live Control-Plane Wire Types
+ *     (1:1 with contracts/schemas/archive-api.schema.json)
+ * ============================================================ */
+
+export interface ArchiveRun {
+  run_id: string;
+  scenario_id: string;
+  epoch: number;
+  passed: boolean;
+  latency_ms: number;
+  ledger: ContractReplayLedger;
+}
+
+export interface ArchiveEventPayload {
+  actor: TraceActor;
+  payload_sha256: string;
+  payload_bytes: number;
+  terminal_status?: TerminalStatus;
+  usage?: UsageLedger;
+}
+
+export interface ArchiveEvent {
+  sequence: number;
+  event_id: string;
+  run_id: string;
+  event_type: string;
+  epoch: number;
+  payload: ArchiveEventPayload;
+  artifact_refs?: ArtifactRef[];
+  created_at: string;
+}
+
+export interface ArchiveArtifactRef {
+  run_id: string;
+  event_id: string;
+  sequence: number;
+}
+
+export interface ArchiveArtifact {
+  artifact_hash: string;
+  byte_size: number;
+  references: ArchiveArtifactRef[];
+}
+
+export interface ArchiveEndPayload {
+  last_sequence: number;
+}
+
+export interface ArtifactContentResponse {
+  artifact_hash: string;
+  byte_size: number;
+  media_type?: string;
+  redaction_state?: 'raw' | 'redacted';
+  content: string;
+  truncated?: boolean;
+}
+
+export interface ProviderTestResult {
+  ok: boolean;
+  health: LLMProfile['health'];
+  latency_ms?: number;
+  error?: string;
 }
 
 export interface MainAgentMessage {
@@ -352,6 +443,8 @@ export interface MainAgentMessage {
   sender: 'human' | 'main_agent' | 'system';
   text: string;
   timestamp: string;
+  mission_id?: string;
+  mission_name?: string;
   injected_fact_id?: string;
   proposed_intent_id?: string;
 }
@@ -386,6 +479,7 @@ export interface TranscriptStep {
   tool_output?: string;
   duration_ms?: number;
   artifact_ref?: ArtifactRef;
+  artifact_refs?: ArtifactRef[];
   approval_id?: string;
   finding_id?: string;
 }
@@ -393,15 +487,17 @@ export interface TranscriptStep {
 export interface AgentSession {
   session_id: string;
   mission_id: string;
+  run_id?: string;
   role: SessionRole;
   name: string;
-  subtitle: string;
+  subtitle?: string;
   status: SessionRunStatus;
   model: string;
   target_asset?: string;
   usage: UsageLedger;
-  unread: number;
-  steps: TranscriptStep[];
+  unread?: number;
+  steps?: TranscriptStep[];
+  updated_at?: string;
 }
 
 export interface TrafficExchange {
@@ -413,6 +509,8 @@ export interface TrafficExchange {
   worker_id: string;
   identity_role: string;
   method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
+  scheme?: 'http' | 'https';
+  url?: string;
   host: string;
   path: string;
   status_code: number;
@@ -458,7 +556,7 @@ export interface LLMProfile {
   max_tokens_field: MaxTokensField;
   max_output_tokens: number;
   timeout_sec: number;
-  health: 'ok' | 'degraded' | 'tripped' | 'no_key';
+  health: 'ok' | 'unverified' | 'degraded' | 'tripped' | 'no_key';
   last_latency_ms?: number;
   last_error?: string;
 }
@@ -480,7 +578,7 @@ export interface MCPServerConfig {
   endpoint: string;
   args: string;
   enabled: boolean;
-  status: 'connected' | 'idle' | 'error';
+  status: 'connected' | 'offline_unverified' | 'idle' | 'error';
   tool_count: number;
   note: string;
 }
@@ -521,6 +619,28 @@ export interface SystemSettings {
   cold_graph_digest_enabled: boolean;
   send_shortcut: 'enter' | 'ctrl_enter';
 }
+
+/* ============================================================
+ * 4.5 Cognitive Graph Snapshot & SSE Connection State
+ * ============================================================ */
+
+export interface CognitiveGraphSnapshot {
+  run_id: string;
+  current_seq: number;
+  facts: FactNode[];
+  hypotheses: HypothesisNode[];
+  findings: EvidenceFinding[];
+  assets: MissionAsset[];
+  tasks: TaskIntent[];
+}
+
+export type SseConnectionState =
+  | 'idle'
+  | 'connecting'
+  | 'connected'
+  | 'ended'
+  | 'offline_fixture'
+  | 'error';
 
 /* ============================================================
  * 5. v0.1 Benchmark, Replay & Evidence Contract Envelopes
@@ -575,7 +695,7 @@ export interface ContractEvidenceFinding {
   verification_level: VerificationLevel;
   retest_status: 'pending' | 'passed' | 'failed' | 'needs_human';
   refuter_status: 'pending' | 'supported' | 'refuted';
-  state: 'hypothesis' | 'observed' | 'verified' | 'refuted';
+  state: 'hypothesis' | 'proposed' | 'observed' | 'verified' | 'refuted';
   verified_at?: string | null;
 }
 
@@ -775,4 +895,44 @@ export interface BenchmarkGoldenSummary {
   p95_latency_ms?: number;
   scenarios?: BenchmarkCaseRunResult[];
   golden_match?: boolean;
+}
+
+export type TraceLineIssueCode =
+  | 'invalid_json'
+  | 'missing_required_field'
+  | 'invalid_field_format'
+  | 'unexpected_property'
+  | 'context_mismatch'
+  | 'seq_order_violation'
+  | 'invalid_replay_outcome'
+  | 'invalid_artifact_ref'
+  | 'usage_imbalance';
+
+export interface TraceLineIssue {
+  scenario_id: string;
+  file_name: string;
+  line: number;
+  code: TraceLineIssueCode;
+  detail: string;
+}
+
+export interface TraceFileAudit {
+  scenario_id: string;
+  file_name: string;
+  line_count: number;
+  valid_event_count: number;
+  duplicate_count: number;
+  conflict_count: number;
+  sha256_verified: boolean | null;
+  issues: TraceLineIssue[];
+}
+
+export interface SavedBenchmarkRun {
+  id: string;
+  label: string;
+  source: 'repo_snapshot' | 'imported' | 'synthetic_failure_demo';
+  recorded_at: string;
+  summary: BenchmarkGoldenSummary;
+  traces: Record<string, string>;
+  file_audits: Record<string, TraceFileAudit>;
 }

@@ -71,12 +71,30 @@ export interface ToolCallParams {
   attempt?: number;
 }
 
+export type ProviderProtocol = "openai" | "anthropic";
+
+export interface ProviderConfig {
+  protocol: ProviderProtocol;
+  base_url: string;
+  model: string;
+  api_keys?: string[];
+  max_tokens?: number;
+  timeout_ms?: number;
+  retry_base_ms?: number;
+  max_retries?: number;
+  prefix_cache_enabled?: boolean;
+  max_tokens_field?: "" | "max_tokens" | "max_completion_tokens";
+  include_stream_usage?: boolean;
+}
+
 export interface RunWorkerParams {
   context: ProtocolContext;
   prompt: string;
+  system_prompt?: string;
   tools: string[];
   model?: string;
   session_id?: string;
+  provider?: ProviderConfig;
 }
 
 export interface CompleteStructuredParams {
@@ -85,6 +103,7 @@ export interface CompleteStructuredParams {
   input: Record<string, unknown>;
   output_schema: Record<string, unknown>;
   model?: string;
+  provider?: ProviderConfig;
 }
 
 export interface RunWorkerResult {
@@ -449,16 +468,79 @@ export function validateToolCallParams(value: unknown, label = "params"): ToolCa
   return value as unknown as ToolCallParams;
 }
 
+export function validateProviderConfig(value: unknown, label = "provider"): ProviderConfig {
+  assertRecord(value, label);
+  assertAllowedKeys(
+    value,
+    ["protocol", "base_url", "model"],
+    [
+      "api_keys",
+      "max_tokens",
+      "timeout_ms",
+      "retry_base_ms",
+      "max_retries",
+      "prefix_cache_enabled",
+      "max_tokens_field",
+      "include_stream_usage",
+    ],
+    label,
+  );
+  if (value.protocol !== "openai" && value.protocol !== "anthropic") {
+    fail(`${label}.protocol`, "must be openai or anthropic");
+  }
+  assertString(value.base_url, `${label}.base_url`, 1, 1024);
+  assertString(value.model, `${label}.model`, 1, 256);
+  if ("api_keys" in value) {
+    if (!Array.isArray(value.api_keys) || value.api_keys.length > 16) {
+      fail(`${label}.api_keys`, "must be an array with at most 16 items");
+    }
+    value.api_keys.forEach((key, index) => {
+      assertString(key, `${label}.api_keys[${index}]`, 0, 1024);
+    });
+  }
+  if ("max_tokens" in value) {
+    assertPositiveInteger(value.max_tokens, `${label}.max_tokens`);
+  }
+  if ("timeout_ms" in value) {
+    assertPositiveInteger(value.timeout_ms, `${label}.timeout_ms`);
+  }
+  if ("retry_base_ms" in value) {
+    assertPositiveInteger(value.retry_base_ms, `${label}.retry_base_ms`);
+  }
+  if ("max_retries" in value) {
+    assertNonNegativeInteger(value.max_retries, `${label}.max_retries`);
+  }
+  if ("prefix_cache_enabled" in value) {
+    assertBoolean(value.prefix_cache_enabled, `${label}.prefix_cache_enabled`);
+  }
+  if ("max_tokens_field" in value) {
+    if (
+      value.max_tokens_field !== ""
+      && value.max_tokens_field !== "max_tokens"
+      && value.max_tokens_field !== "max_completion_tokens"
+    ) {
+      fail(`${label}.max_tokens_field`, "must be '', max_tokens, or max_completion_tokens");
+    }
+  }
+  if ("include_stream_usage" in value) {
+    assertBoolean(value.include_stream_usage, `${label}.include_stream_usage`);
+  }
+  return value as unknown as ProviderConfig;
+}
+
 export function validateRunWorkerParams(value: unknown, label = "params"): RunWorkerParams {
   assertRecord(value, label);
   assertAllowedKeys(
     value,
     ["context", "prompt", "tools"],
-    ["model", "session_id"],
+    ["system_prompt", "model", "session_id", "provider"],
     label,
   );
   validateContext(value.context, `${label}.context`);
   assertString(value.prompt, `${label}.prompt`, 1, 131072);
+  if ("system_prompt" in value) {
+    assertString(value.system_prompt, `${label}.system_prompt`, 0, 32768);
+  }
   if (!Array.isArray(value.tools) || value.tools.length > 256) {
     fail(`${label}.tools`, "must be an array with at most 256 items");
   }
@@ -471,6 +553,9 @@ export function validateRunWorkerParams(value: unknown, label = "params"): RunWo
   if ("session_id" in value) {
     assertString(value.session_id, `${label}.session_id`, 0, 256);
   }
+  if ("provider" in value) {
+    validateProviderConfig(value.provider, `${label}.provider`);
+  }
   return value as unknown as RunWorkerParams;
 }
 
@@ -482,7 +567,7 @@ export function validateCompleteStructuredParams(
   assertAllowedKeys(
     value,
     ["context", "role", "input", "output_schema"],
-    ["model"],
+    ["model", "provider"],
     label,
   );
   validateContext(value.context, `${label}.context`);
@@ -497,6 +582,9 @@ export function validateCompleteStructuredParams(
   }
   if ("model" in value) {
     assertString(value.model, `${label}.model`, 0, 256);
+  }
+  if ("provider" in value) {
+    validateProviderConfig(value.provider, `${label}.provider`);
   }
   return value as unknown as CompleteStructuredParams;
 }

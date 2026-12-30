@@ -29,8 +29,7 @@ export const INITIAL_LLM_PROFILES: LLMProfile[] = [
     max_tokens_field: '',
     max_output_tokens: 16384,
     timeout_sec: 120,
-    health: 'ok',
-    last_latency_ms: 412,
+    health: 'unverified',
   },
   {
     id: 'llm-gpt41-mini',
@@ -53,8 +52,7 @@ export const INITIAL_LLM_PROFILES: LLMProfile[] = [
     max_tokens_field: 'max_completion_tokens',
     max_output_tokens: 8192,
     timeout_sec: 60,
-    health: 'ok',
-    last_latency_ms: 285,
+    health: 'unverified',
   },
   {
     id: 'llm-deepseek-r1',
@@ -146,8 +144,8 @@ export const INITIAL_MCP_SERVERS: MCPServerConfig[] = [
     endpoint: 'npx',
     args: '-y @aporia/mcp-nuclei-ro --strict-scope',
     enabled: true,
-    status: 'connected',
-    tool_count: 4,
+    status: 'offline_unverified',
+    tool_count: 0,
     note: '受管模板检索与单端点验证，经由 Go 出口代理路由',
   },
   {

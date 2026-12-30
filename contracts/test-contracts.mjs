@@ -30,6 +30,15 @@ const matchesType = (value, type) => {
 };
 
 function checkSchema(value, schema, schemaFile, at = '$') {
+  if (schema.if) {
+    let matches = true;
+    try { checkSchema(value, schema.if, schemaFile, at); } catch (err) {
+      if (!(err instanceof assert.AssertionError)) throw err;
+      matches = false;
+    }
+    const branch = matches ? schema.then : schema.else;
+    if (branch) checkSchema(value, branch, schemaFile, at);
+  }
   if (schema.$ref) {
     const target = resolveRef(schemaFile, schema.$ref);
     assert.ok(target, at + ': unresolved ref ' + schema.$ref);
@@ -176,6 +185,50 @@ const checkHealth = value => checkSchema(value, controlPlaneSchema, controlPlane
 const liveExample = readJson('fixtures/control-plane-health.json');
 checkHealth(liveExample);
 checkHealth(archiveExample.health);
+const controlPlaneExample = readJson('fixtures/control-plane-api.json');
+checkSchema(controlPlaneExample, controlPlaneSchema.$defs.liveControlPlaneExample, controlPlaneAPI, '$controlPlaneAPI');
+checkHealth(controlPlaneExample.health);
+const longStop = { ...controlPlaneExample.sessions[0].steps[0], kind: 'intercept', title: '任务终止', content: 'x'.repeat(17000) };
+checkSchema(longStop, controlPlaneSchema.$defs.sessionStep, controlPlaneAPI);
+assert.throws(() => checkSchema({ ...longStop, kind: 'message' }, controlPlaneSchema.$defs.sessionStep, controlPlaneAPI), assert.AssertionError);
+assert.equal(controlPlaneExample.health.mode, 'live');
+assert.equal(controlPlaneExample.health.data_source, 'control_plane');
+assert.ok(controlPlaneExample.providers.every((provider) =>
+  Object.hasOwn(provider, 'api_key_masked') && !Object.hasOwn(provider, 'raw_api_key') && !Object.hasOwn(provider, 'api_key'),
+), 'provider responses must never expose raw keys');
+assert.equal(controlPlaneExample.artifact_content.truncated, true);
+assert.match(controlPlaneExample.traffic[0].artifact_hash, /^[a-f0-9]{64}$/);
+for (const [name, value] of [
+  ['provider raw key leak', { ...controlPlaneExample, providers: [{ ...controlPlaneExample.providers[0], raw_api_key: 'test-marker' }] }],
+  ['provider api_key leak', { ...controlPlaneExample, providers: [{ ...controlPlaneExample.providers[0], api_key: 'test-marker' }] }],
+  ['mission missing target in request', { ...controlPlaneExample, create_mission: { ...controlPlaneExample.create_mission, target: undefined } }],
+  ['invalid mission status reason', { ...controlPlaneExample, mission: { ...controlPlaneExample.mission, status_reason: null } }],
+  ['missing deleted mission id', { ...controlPlaneExample, delete_mission: { ok: true } }],
+  ['unsuccessful delete response', { ...controlPlaneExample, delete_mission: { ...controlPlaneExample.delete_mission, ok: false } }],
+  ['invalid continue additional_steps', { ...controlPlaneExample, continue_mission: { ...controlPlaneExample.continue_mission, additional_steps: 0 } }],
+  ['unknown continue field', { ...controlPlaneExample, continue_mission: { ...controlPlaneExample.continue_mission, extra: true } }],
+  ['invalid retry kind', { ...controlPlaneExample, retry_mission: { ...controlPlaneExample.retry_mission, kind: 'invalid' } }],
+  ['invalid retry deadline', { ...controlPlaneExample, retry_mission: { ...controlPlaneExample.retry_mission, deadline_minutes: 0 } }],
+  ['invalid approval decision', { ...controlPlaneExample, approval_decision: { decision: 'maybe' } }],
+  ['invalid steer request', { ...controlPlaneExample, steer_request: { text: '' } }],
+  ['invalid adjudicate decision', { ...controlPlaneExample, adjudicate_finding: { decision: 'approved', reason: 'bad enum' } }],
+  ['empty adjudicate reason', { ...controlPlaneExample, adjudicate_finding: { decision: 'verified', reason: '' } }],
+  ['invalid scope rule kind', { ...controlPlaneExample, create_scope_rule: { ...controlPlaneExample.create_scope_rule, kind: 'regex' } }],
+]) {
+  assert.throws(() => checkSchema(value, controlPlaneSchema.$defs.liveControlPlaneExample, controlPlaneAPI, '$controlPlaneAPI.' + name), assert.AssertionError);
+}
+const rpcSchemaFile = 'schemas/rpc.schema.json';
+const rpcSchema = readJson(rpcSchemaFile);
+const providerConfig = {
+  protocol: 'openai', base_url: 'http://127.0.0.1:18081/v1', model: 'local-test-model',
+  api_keys: ['test-placeholder'], max_tokens: 512, timeout_ms: 5000, retry_base_ms: 10, max_retries: 2,
+  prefix_cache_enabled: true,
+};
+checkSchema(providerConfig, rpcSchema.$defs.providerConfig, rpcSchemaFile, '$providerConfig');
+assert.throws(
+  () => checkSchema({ ...providerConfig, protocol: 'gemini' }, rpcSchema.$defs.providerConfig, rpcSchemaFile, '$providerConfig'),
+  assert.AssertionError,
+);
 const { mode: _mode, ...withoutMode } = liveExample;
 for (const invalid of [
   withoutMode,

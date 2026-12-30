@@ -27,7 +27,7 @@ const EOF_DRAIN_TIMEOUT_MS = 250;
 const DEADLINE_ERROR_MESSAGE = "bridge deadline elapsed";
 
 export interface NotificationPayloads {
-  worker_delta: { delta: string };
+  worker_delta: { delta: string; channel?: "thinking" | "content" };
   tool_call_started: { tool_name: string };
   tool_result: { result: ToolResult };
   usage: { usage: Usage };
@@ -467,6 +467,9 @@ export class JsonRpcBridge {
         const delta = field("delta");
         if (typeof delta !== "string" || Array.from(delta).length > 16_384) {
           throw new BridgeError("protocol_error", "worker_delta.delta must be at most 16384 code points");
+        }
+        if ("channel" in payload && payload.channel !== undefined && payload.channel !== "thinking" && payload.channel !== "content") {
+          throw new BridgeError("protocol_error", "worker_delta.channel must be thinking or content");
         }
         return;
       }

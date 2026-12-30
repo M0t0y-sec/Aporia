@@ -10,6 +10,7 @@ import type {
 
 export const INITIAL_SYSTEM_HEALTH: SystemHealth = {
   mode: 'fixture',
+  data_source: 'local_fixture',
   go_control_plane: 'offline_fixture',
   pi_bridge: 'mock_only',
   sqlite_wal: 'offline',

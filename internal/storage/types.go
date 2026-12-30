@@ -70,9 +70,11 @@ type AppendResult struct {
 
 // EventFilter selects a deterministic, ascending page of events.
 type EventFilter struct {
-	RunID         string
-	AfterSequence int64
-	Limit         int
+	RunID             string
+	AfterSequence     int64
+	Limit             int
+	Tail              int
+	ExcludeEventTypes []string
 }
 
 // CleanupResult describes files removed by startup orphan cleanup.

@@ -14,6 +14,7 @@ import {
 import type { BridgeLogger } from "./logger";
 import { createLogger } from "./logger";
 import { MockPiBackend } from "./mock-backend";
+import { ProviderPiBackend } from "./provider-backend";
 
 export interface CreateBridgeOptions {
   backend?: PiBackend;
@@ -33,13 +34,23 @@ export function createPiBridge(
     "run_worker_loop",
     validateRunWorkerParams,
     validateRunWorkerResult,
-    (params, operations) => backend.runWorkerLoop(params, operations),
+    (params, operations) => {
+      const selected = params.provider === undefined
+        ? backend
+        : new ProviderPiBackend(params.provider, { logger });
+      return selected.runWorkerLoop(params, operations);
+    },
   );
   bridge.registerRequest(
     "complete_structured",
     validateCompleteStructuredParams,
     validateStructuredResult,
-    (params, operations) => backend.completeStructured(params, operations),
+    (params, operations) => {
+      const selected = params.provider === undefined
+        ? backend
+        : new ProviderPiBackend(params.provider, { logger });
+      return selected.completeStructured(params, operations);
+    },
   );
   bridge.registerRequest<ToolCallParams, ToolResult>(
     "tool_call",

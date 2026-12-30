@@ -26,6 +26,7 @@ type Transition struct {
 	EventID   string
 	EventType string
 	Payload   any
+	Artifacts []storage.ArtifactRef
 }
 
 func NewController(store EventSink) (*Controller, error) {
@@ -52,6 +53,6 @@ func (controller *Controller) Commit(ctx context.Context, transition Transition)
 	return controller.store.AppendEvent(ctx, storage.Event{
 		EventID: transition.EventID, RunID: transition.RunID,
 		EventType: transition.EventType, Epoch: transition.Epoch,
-		Payload: payload, CreatedAt: controller.now().UTC(),
+		Payload: payload, Artifacts: transition.Artifacts, CreatedAt: controller.now().UTC(),
 	})
 }

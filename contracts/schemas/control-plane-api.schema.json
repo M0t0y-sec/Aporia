@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://aporia.local/contracts/control-plane-api.schema.json",
-  "title": "Public status for GET /api/v1/health",
+  "title": "Aporia control plane public API (live + replay health, live resource contracts)",
   "$ref": "#/$defs/health",
   "$defs": {
     "health": {
@@ -28,7 +28,9 @@
         "mode": {
           "const": "live"
         },
-        "data_source": {"const": "control_plane"},
+        "data_source": {
+          "const": "control_plane"
+        },
         "go_control_plane": {
           "enum": [
             "online",
@@ -51,6 +53,7 @@
         "docker_sandbox": {
           "enum": [
             "active",
+            "lab_local",
             "disabled_v01",
             "offline"
           ]
@@ -61,6 +64,867 @@
         "last_checked": {
           "$ref": "archive-api.schema.json#/$defs/health/properties/last_checked"
         }
+      }
+    },
+    "usage": {
+      "$ref": "common.schema.json#/$defs/usage"
+    },
+    "artifactRef": {
+      "$ref": "artifact.schema.json"
+    },
+    "storageEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sequence",
+        "event_id",
+        "run_id",
+        "event_type",
+        "epoch",
+        "payload",
+        "created_at"
+      ],
+      "properties": {
+        "sequence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "run_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "event_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "payload": {
+          "type": "object"
+        },
+        "artifact_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/artifactRef"
+          },
+          "maxItems": 128
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "scopeRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "effect", "pattern", "kind", "note"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "effect": {"enum": ["allow", "deny"]},
+        "pattern": {"type": "string", "minLength": 1, "maxLength": 256},
+        "kind": {"enum": ["cidr", "domain", "url_prefix", "port", "tool"]},
+        "note": {"type": "string", "maxLength": 512}
+      }
+    },
+    "missionRoE": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "fail_closed",
+        "max_concurrency_per_target",
+        "respect_retry_after_429",
+        "max_budget_usd",
+        "spent_usd",
+        "deadline_minutes",
+        "elapsed_minutes",
+        "header_profile",
+        "rules"
+      ],
+      "properties": {
+        "mode": {"enum": ["STRICT", "LAB_SANDBOX"]},
+        "fail_closed": {"const": true},
+        "max_concurrency_per_target": {"type": "integer", "minimum": 1},
+        "respect_retry_after_429": {"type": "boolean"},
+        "max_budget_usd": {"type": "number", "minimum": 0},
+        "spent_usd": {"type": "number", "minimum": 0},
+        "deadline_minutes": {"type": "integer", "minimum": 1},
+        "elapsed_minutes": {"type": "number", "minimum": 0},
+        "header_profile": {
+          "type": "object",
+          "additionalProperties": {"type": "string", "maxLength": 512}
+        },
+        "rules": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/scopeRule"}
+        }
+      }
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "asset_id",
+        "label",
+        "kind",
+        "address",
+        "coverage_pct",
+        "anchors",
+        "tested_endpoints",
+        "total_endpoints",
+        "finding_count"
+      ],
+      "properties": {
+        "asset_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "label": {"type": "string", "minLength": 1, "maxLength": 512},
+        "kind": {"enum": ["host", "web_app", "api_service", "repo", "binary"]},
+        "address": {"type": "string", "minLength": 1, "maxLength": 512},
+        "coverage_pct": {"type": "number", "minimum": 0, "maximum": 100},
+        "anchors": {"type": "array", "items": {"type": "string", "maxLength": 256}},
+        "tested_endpoints": {"type": "integer", "minimum": 0},
+        "total_endpoints": {"type": "integer", "minimum": 0},
+        "finding_count": {"type": "integer", "minimum": 0}
+      }
+    },
+    "fact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "canonical_key",
+        "kind",
+        "title",
+        "description",
+        "data",
+        "evidence_refs",
+        "confidence",
+        "source",
+        "state",
+        "superseded_by",
+        "seq"
+      ],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "canonical_key": {"type": "string", "minLength": 1, "maxLength": 512},
+        "kind": {"enum": ["host", "service", "endpoint", "cred", "vuln", "loot", "note"]},
+        "title": {"type": "string", "maxLength": 1024},
+        "description": {"type": "string", "maxLength": 8192},
+        "data": {"type": "object"},
+        "doc_ref": {"$ref": "#/$defs/artifactRef"},
+        "evidence_refs": {"type": "array", "items": {"type": "string", "maxLength": 128}},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "source": {"enum": ["target_response", "tool_output", "inference", "human"]},
+        "state": {"enum": ["active", "superseded", "invalidated"]},
+        "superseded_by": {"type": ["string", "null"], "maxLength": 128},
+        "seq": {"type": "integer", "minimum": 0}
+      }
+    },
+    "hypothesis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "statement",
+        "criteria",
+        "supporting",
+        "against",
+        "state",
+        "knowledge_refs",
+        "seq"
+      ],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "statement": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "criteria": {"type": "string", "maxLength": 4096},
+        "supporting": {"type": "array", "items": {"type": "string", "maxLength": 128}},
+        "against": {"type": "array", "items": {"type": "string", "maxLength": 128}},
+        "state": {"enum": ["open", "confirmed", "refuted", "parked"]},
+        "knowledge_refs": {"type": "array", "items": {"type": "string", "maxLength": 128}},
+        "parked_reason": {"type": "string", "maxLength": 1024},
+        "seq": {"type": "integer", "minimum": 0}
+      }
+    },
+    "evidenceReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["receipt_id", "kind", "artifact_ref", "title", "quote_offset", "sha256_verified", "captured_at"],
+      "properties": {
+        "receipt_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "kind": {"enum": ["http_pair", "cli_trace", "code_flow", "crash_dump", "browser_trace", "synthetic_fixture"]},
+        "artifact_ref": {"$ref": "#/$defs/artifactRef"},
+        "title": {"type": "string", "maxLength": 1024},
+        "request_raw": {"type": "string", "maxLength": 16384},
+        "response_raw": {"type": "string", "maxLength": 16384},
+        "source_file": {"type": "string", "maxLength": 1024},
+        "cli_command": {"type": "string", "maxLength": 8192},
+        "cli_output": {"type": "string", "maxLength": 16384},
+        "quote_offset": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["start", "end", "quote"],
+          "properties": {
+            "start": {"type": "integer", "minimum": 0},
+            "end": {"type": "integer", "minimum": 0},
+            "quote": {"type": "string", "maxLength": 8192}
+          }
+        },
+        "sha256_verified": {"type": "boolean"},
+        "captured_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "reproductionSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "preconditions", "cleanup", "success_criteria", "timeout_ms"],
+      "properties": {
+        "mode": {"enum": ["read_only", "idempotent", "stateful_mutating", "manual"]},
+        "command": {"type": "string", "maxLength": 8192},
+        "preconditions": {"type": "array", "items": {"type": "string", "maxLength": 1024}},
+        "cleanup": {"type": ["string", "null"], "maxLength": 8192},
+        "success_criteria": {"type": "string", "maxLength": 4096},
+        "timeout_ms": {"type": "integer", "minimum": 1, "maximum": 3600000}
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "finding_id",
+        "mission_id",
+        "asset_id",
+        "hypothesis_id",
+        "title",
+        "summary",
+        "cwe",
+        "severity",
+        "provenance",
+        "verification_level",
+        "retest_status",
+        "refuter_status",
+        "state",
+        "receipts",
+        "reproduction_spec",
+        "refuter_checks",
+        "seq",
+        "updated_at"
+      ],
+      "properties": {
+        "finding_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "mission_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "asset_id": {"type": "string", "minLength": 1, "maxLength": 256},
+        "hypothesis_id": {"type": "string", "maxLength": 256},
+        "title": {"type": "string", "maxLength": 1024},
+        "summary": {"type": "string", "maxLength": 8192},
+        "cwe": {"type": "string", "maxLength": 128},
+        "severity": {"enum": ["critical", "high", "medium", "low", "info"]},
+        "provenance": {"enum": ["tool_verified", "model"]},
+        "verification_level": {"type": "integer", "minimum": 0, "maximum": 4},
+        "retest_status": {"enum": ["pending", "passed", "failed", "needs_human"]},
+        "refuter_status": {"enum": ["pending", "supported", "refuted"]},
+        "state": {"enum": ["hypothesis", "proposed", "observed", "verified", "refuted"]},
+        "receipts": {"type": "array", "items": {"$ref": "#/$defs/evidenceReceipt"}},
+        "reproduction_spec": {"$ref": "#/$defs/reproductionSpec"},
+        "refuter_checks": {"type": "array"},
+        "evidence_refs": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+        },
+        "impact_proof": {"type": "string", "maxLength": 4096},
+        "adjudication_note": {"type": "string", "maxLength": 2048},
+        "seq": {"type": "integer", "minimum": 0},
+        "updated_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "status", "attempt_count", "max_attempts", "seq"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "hypothesis_id": {"type": ["string", "null"], "maxLength": 128},
+        "parent_id": {"type": ["string", "null"], "maxLength": 128},
+        "title": {"type": "string", "maxLength": 1024},
+        "dependencies": {"type": "array", "items": {"type": "string", "maxLength": 128}},
+        "attempt_count": {"type": "integer", "minimum": 0},
+        "max_attempts": {"type": "integer", "minimum": 1},
+        "lease_owner": {"type": ["string", "null"], "maxLength": 128},
+        "status": {"enum": ["queued", "leased", "completed", "failed", "cancelled", "dead_end"]},
+        "seq": {"type": "integer", "minimum": 0}
+      }
+    },
+    "mission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mission_id",
+        "run_id",
+        "name",
+        "kind",
+        "goal",
+        "status",
+        "status_reason",
+        "epoch",
+        "current_seq",
+        "created_at",
+        "updated_at",
+        "usage",
+        "roe",
+        "assets",
+        "identities",
+        "workers",
+        "facts",
+        "hypotheses",
+        "findings",
+        "tasks",
+        "events",
+        "turn_usage"
+      ],
+      "properties": {
+        "mission_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "run_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "name": {"type": "string", "minLength": 1, "maxLength": 256},
+        "kind": {"enum": ["web_blackbox", "whitebox_audit", "binary_analysis"]},
+        "goal": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "status": {"enum": ["running", "paused", "awaiting_approval", "completed", "aborted", "failed"]},
+        "status_reason": {"type": "string"},
+        "epoch": {"type": "integer", "minimum": 0},
+        "current_seq": {"type": "integer", "minimum": 0},
+        "created_at": {"type": "string", "format": "date-time"},
+        "updated_at": {"type": "string", "format": "date-time"},
+        "usage": {"$ref": "#/$defs/usage"},
+        "roe": {"$ref": "#/$defs/missionRoE"},
+        "assets": {"type": "array", "items": {"$ref": "#/$defs/asset"}},
+        "identities": {"type": "array"},
+        "workers": {"type": "array"},
+        "facts": {"type": "array", "items": {"$ref": "#/$defs/fact"}},
+        "hypotheses": {"type": "array", "items": {"$ref": "#/$defs/hypothesis"}},
+        "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
+        "tasks": {"type": "array", "items": {"$ref": "#/$defs/task"}},
+        "events": {"type": "array", "items": {"$ref": "#/$defs/storageEvent"}},
+        "turn_usage": {"type": "array"},
+        "target": {"type": "string", "maxLength": 512},
+        "model_profile_id": {"type": "string", "maxLength": 128}
+      }
+    },
+    "deleteMissionResult": {
+      "description": "DELETE /api/v1/missions/{id} returns 200 after projection and workspace cleanup, 409 for a running or awaiting_approval mission, and 404 for an unknown mission.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok", "mission_id"],
+      "properties": {
+        "ok": {"const": true},
+        "mission_id": {"type": "string", "minLength": 1, "maxLength": 128}
+      }
+    },
+    "createMissionRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "kind", "goal", "target"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1, "maxLength": 256},
+        "kind": {"enum": ["web_blackbox", "whitebox_audit", "binary_analysis"]},
+        "goal": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "target": {"type": "string", "minLength": 1, "maxLength": 512},
+        "budget_usd": {"type": "number", "minimum": 0, "maximum": 100000},
+        "deadline_minutes": {"type": "integer", "minimum": 1, "maximum": 1440},
+        "max_concurrency": {"type": "integer", "minimum": 1, "maximum": 64},
+        "model_profile_id": {"type": "string", "maxLength": 128},
+        "require_approval_tools": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 128}},
+        "max_steps": {"type": "integer", "minimum": 1, "maximum": 128}
+      }
+    },
+    "continueMissionRequest": {
+      "description": "POST /api/v1/runs/{run}/continue accepts optional continuation parameters, returns 200 with the updated Mission (epoch incremented, status=running), 409 if the run is already running or awaiting_approval, and 404 for an unknown run.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "guidance": {"type": "string", "maxLength": 4096},
+        "additional_steps": {"type": "integer", "minimum": 1, "maximum": 128},
+        "deadline_minutes": {"type": "integer", "minimum": 1, "maximum": 1440},
+        "model_profile_id": {"type": "string", "maxLength": 128}
+      }
+    },
+    "retryMissionRequest": {
+      "description": "POST /api/v1/missions/{id}/retry clones an existing mission configuration with optional field overrides, starts a brand-new mission, and returns 201 with the new Mission (404 for an unknown mission).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "minLength": 1, "maxLength": 256},
+        "kind": {"enum": ["web_blackbox", "whitebox_audit", "binary_analysis"]},
+        "goal": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "target": {"type": "string", "minLength": 1, "maxLength": 512},
+        "budget_usd": {"type": "number", "minimum": 0, "maximum": 100000},
+        "deadline_minutes": {"type": "integer", "minimum": 1, "maximum": 1440},
+        "max_concurrency": {"type": "integer", "minimum": 1, "maximum": 64},
+        "model_profile_id": {"type": "string", "maxLength": 128},
+        "require_approval_tools": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 128}},
+        "max_steps": {"type": "integer", "minimum": 1, "maximum": 128}
+      }
+    },
+    "graph": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "current_seq", "facts", "hypotheses", "findings", "assets", "tasks"],
+      "properties": {
+        "run_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "current_seq": {"type": "integer", "minimum": 0},
+        "facts": {"type": "array", "items": {"$ref": "#/$defs/fact"}},
+        "hypotheses": {"type": "array", "items": {"$ref": "#/$defs/hypothesis"}},
+        "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
+        "assets": {"type": "array", "items": {"$ref": "#/$defs/asset"}},
+        "tasks": {"type": "array", "items": {"$ref": "#/$defs/task"}}
+      }
+    },
+    "trafficExchange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "flow_id",
+        "mission_id",
+        "mission_name",
+        "seq",
+        "timestamp",
+        "worker_id",
+        "identity_role",
+        "method",
+        "host",
+        "path",
+        "status_code",
+        "resp_bytes",
+        "latency_ms",
+        "content_type",
+        "artifact_hash",
+        "redaction_state",
+        "request_raw",
+        "response_raw"
+      ],
+      "properties": {
+        "flow_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "mission_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "mission_name": {"type": "string", "maxLength": 256},
+        "seq": {"type": "integer", "minimum": 0},
+        "timestamp": {"type": "string", "format": "date-time"},
+        "worker_id": {"type": "string", "maxLength": 128},
+        "identity_role": {"type": "string", "maxLength": 64},
+        "method": {"enum": ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"]},
+        "host": {"type": "string", "minLength": 1, "maxLength": 256},
+        "path": {"type": "string", "maxLength": 2048},
+        "status_code": {"type": "integer", "minimum": 0},
+        "resp_bytes": {"type": "integer", "minimum": 0},
+        "latency_ms": {"type": "integer", "minimum": 0},
+        "content_type": {"type": "string", "maxLength": 256},
+        "artifact_hash": {"$ref": "artifact.schema.json#/properties/artifact_hash"},
+        "redaction_state": {"enum": ["raw", "redacted"]},
+        "linked_finding_id": {"type": "string", "maxLength": 128},
+        "request_raw": {"type": "string", "maxLength": 16384},
+        "response_raw": {"type": "string", "maxLength": 16384}
+      }
+    },
+    "scopeCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["passed", "matched_rule", "target"],
+      "properties": {
+        "passed": {"type": "boolean"},
+        "matched_rule": {"type": "string", "maxLength": 256},
+        "target": {"type": "string", "maxLength": 512}
+      }
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approval_id",
+        "mission_id",
+        "mission_name",
+        "worker_id",
+        "tool_name",
+        "action_summary",
+        "proposed_command",
+        "arguments",
+        "scope_check",
+        "risk",
+        "timeout_seconds",
+        "remaining_seconds",
+        "created_at",
+        "status"
+      ],
+      "properties": {
+        "approval_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "mission_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "mission_name": {"type": "string", "maxLength": 256},
+        "worker_id": {"type": "string", "maxLength": 128},
+        "tool_name": {"type": "string", "minLength": 1, "maxLength": 128},
+        "action_summary": {"type": "string", "maxLength": 1024},
+        "proposed_command": {"type": "string", "maxLength": 4096},
+        "arguments": {"type": "object"},
+        "scope_check": {"$ref": "#/$defs/scopeCheck"},
+        "risk": {"enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"]},
+        "timeout_seconds": {"type": "integer", "minimum": 1},
+        "remaining_seconds": {"type": "integer", "minimum": 0},
+        "created_at": {"type": "string", "format": "date-time"},
+        "status": {"enum": ["pending", "approved", "denied", "timed_out"]},
+        "decision_note": {"type": "string", "maxLength": 1024},
+        "audit_hash": {"type": "string", "maxLength": 128}
+      }
+    },
+    "sessionStep": {
+      "type": "object",
+      "if": {
+        "required": ["content"],
+        "properties": {"content": {"type": "string", "minLength": 16385}}
+      },
+      "then": {
+        "required": ["title"],
+        "properties": {"kind": {"const": "intercept"}, "title": {"const": "任务终止"}}
+      },
+      "additionalProperties": false,
+      "required": ["id", "seq", "timestamp", "kind", "actor"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "seq": {"type": "integer", "minimum": 0},
+        "timestamp": {"type": "string", "format": "date-time"},
+        "kind": {"enum": ["round", "human", "thinking", "message", "tool_call", "intercept", "finding_event"]},
+        "actor": {"type": "string", "minLength": 1, "maxLength": 128},
+        "title": {"type": "string", "maxLength": 512},
+        "content": {"type": "string"},
+        "tool_name": {"type": "string", "maxLength": 128},
+        "tool_command": {"type": "string", "maxLength": 4096},
+        "tool_status": {"enum": ["ok", "error", "denied", "running"]},
+        "tool_output": {"type": "string", "maxLength": 16384},
+        "duration_ms": {"type": "integer", "minimum": 0},
+        "artifact_ref": {"$ref": "#/$defs/artifactRef"},
+        "artifact_refs": {"type": "array", "items": {"$ref": "#/$defs/artifactRef"}},
+        "approval_id": {"type": "string", "maxLength": 128},
+        "finding_id": {"type": "string", "maxLength": 128}
+      }
+    },
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session_id",
+        "mission_id",
+        "run_id",
+        "role",
+        "name",
+        "subtitle",
+        "status",
+        "model",
+        "target_asset",
+        "usage",
+        "unread",
+        "steps",
+        "updated_at"
+      ],
+      "properties": {
+        "session_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "mission_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "run_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "role": {"enum": ["main", "planner", "worker", "verifier", "system"]},
+        "name": {"type": "string", "minLength": 1, "maxLength": 256},
+        "subtitle": {"type": "string", "maxLength": 512},
+        "status": {"enum": ["running", "paused", "backoff_429", "done", "blocked", "pending"]},
+        "model": {"type": "string", "maxLength": 256},
+        "target_asset": {"type": "string", "maxLength": 512},
+        "usage": {"$ref": "#/$defs/usage"},
+        "unread": {"type": "integer", "minimum": 0},
+        "steps": {"type": "array", "items": {"$ref": "#/$defs/sessionStep"}},
+        "updated_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "approvalDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decision"],
+      "properties": {
+        "decision": {"enum": ["approved", "denied"]},
+        "note": {"type": "string", "maxLength": 1024}
+      }
+    },
+    "artifactContent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["artifact_hash", "byte_size", "content", "truncated"],
+      "properties": {
+        "artifact_hash": {"$ref": "artifact.schema.json#/properties/artifact_hash"},
+        "byte_size": {"type": "integer", "minimum": 0},
+        "media_type": {"type": "string", "maxLength": 128},
+        "redaction_state": {"enum": ["raw", "redacted"]},
+        "content": {"type": "string"},
+        "truncated": {"type": "boolean"},
+        "offset": {"type": "integer", "minimum": 0},
+        "limit": {"type": "integer", "minimum": 1}
+      }
+    },
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "protocol",
+        "base_url",
+        "model",
+        "api_key_masked",
+        "has_api_key",
+        "is_default",
+        "health"
+      ],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "name": {"type": "string", "minLength": 1, "maxLength": 256},
+        "protocol": {"enum": ["openai", "anthropic", "openai-responses", "gemini", "ollama"]},
+        "base_url": {"type": "string", "minLength": 1, "maxLength": 1024},
+        "model": {"type": "string", "minLength": 1, "maxLength": 256},
+        "api_key_masked": {"type": "string", "maxLength": 64},
+        "has_api_key": {"type": "boolean"},
+        "is_default": {"type": "boolean"},
+        "in_failover_pool": {"type": "boolean"},
+        "prefix_cache_enabled": {"type": "boolean"},
+        "context_window": {"type": "integer", "minimum": 1},
+        "auto_compact_enabled": {"type": "boolean"},
+        "auto_compact_threshold_pct": {"type": "number", "minimum": 1, "maximum": 100},
+        "compaction_strategy": {"enum": ["artifact_spill_and_digest", "rolling_summary", "hard_truncate"]},
+        "keep_recent_turns": {"type": "integer", "minimum": 0},
+        "thinking_type": {"enum": ["", "enabled", "disabled"]},
+        "reasoning_effort": {"enum": ["", "low", "medium", "high", "xhigh"]},
+        "max_tokens_field": {"enum": ["", "max_completion_tokens"]},
+        "max_output_tokens": {"type": "integer", "minimum": 1},
+        "timeout_sec": {"type": "integer", "minimum": 1},
+        "health": {"enum": ["ok", "unverified", "degraded", "tripped", "no_key"]},
+        "last_latency_ms": {"type": "integer", "minimum": 0},
+        "last_error": {"type": "string", "maxLength": 1024}
+      }
+    },
+    "createProviderRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "protocol", "base_url", "model"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1, "maxLength": 256},
+        "protocol": {"enum": ["openai", "anthropic", "openai-responses", "gemini", "ollama"]},
+        "base_url": {"type": "string", "minLength": 1, "maxLength": 1024},
+        "model": {"type": "string", "minLength": 1, "maxLength": 256},
+        "raw_api_key": {"type": "string", "maxLength": 1024},
+        "set_default": {"type": "boolean"},
+        "in_failover_pool": {"type": "boolean"},
+        "prefix_cache_enabled": {"type": "boolean"},
+        "context_window": {"type": "integer", "minimum": 1},
+        "auto_compact_enabled": {"type": "boolean"},
+        "auto_compact_threshold_pct": {"type": "number", "minimum": 1, "maximum": 100},
+        "compaction_strategy": {"enum": ["artifact_spill_and_digest", "rolling_summary", "hard_truncate"]},
+        "keep_recent_turns": {"type": "integer", "minimum": 0},
+        "thinking_type": {"enum": ["", "enabled", "disabled"]},
+        "reasoning_effort": {"enum": ["", "low", "medium", "high", "xhigh"]},
+        "max_tokens_field": {"enum": ["", "max_completion_tokens"]},
+        "max_output_tokens": {"type": "integer", "minimum": 1},
+        "timeout_sec": {"type": "integer", "minimum": 1}
+      }
+    },
+    "updateProviderRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "minLength": 1, "maxLength": 256},
+        "protocol": {"enum": ["openai", "anthropic", "openai-responses", "gemini", "ollama"]},
+        "base_url": {"type": "string", "minLength": 1, "maxLength": 1024},
+        "model": {"type": "string", "minLength": 1, "maxLength": 256},
+        "raw_api_key": {"type": "string", "maxLength": 1024},
+        "in_failover_pool": {"type": "boolean"},
+        "prefix_cache_enabled": {"type": "boolean"},
+        "context_window": {"type": "integer", "minimum": 1},
+        "auto_compact_enabled": {"type": "boolean"},
+        "auto_compact_threshold_pct": {"type": "number", "minimum": 1, "maximum": 100},
+        "compaction_strategy": {"enum": ["artifact_spill_and_digest", "rolling_summary", "hard_truncate"]},
+        "keep_recent_turns": {"type": "integer", "minimum": 0},
+        "thinking_type": {"enum": ["", "enabled", "disabled"]},
+        "reasoning_effort": {"enum": ["", "low", "medium", "high", "xhigh"]},
+        "max_tokens_field": {"enum": ["", "max_completion_tokens"]},
+        "max_output_tokens": {"type": "integer", "minimum": 1},
+        "timeout_sec": {"type": "integer", "minimum": 1}
+      }
+    },
+    "createScopeRuleRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["effect", "pattern", "kind"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "effect": {"enum": ["allow", "deny"]},
+        "pattern": {"type": "string", "minLength": 1, "maxLength": 256},
+        "kind": {"enum": ["cidr", "domain", "url_prefix", "port", "tool"]},
+        "note": {"type": "string", "maxLength": 512}
+      }
+    },
+    "adjudicateFindingRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decision", "reason"],
+      "properties": {
+        "decision": {"enum": ["verified", "refuted", "needs_human"]},
+        "reason": {"type": "string", "minLength": 1, "maxLength": 2048}
+      }
+    },
+    "missionReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mission_id",
+        "run_id",
+        "name",
+        "kind",
+        "goal",
+        "target",
+        "status",
+        "generated_at",
+        "summary",
+        "assets",
+        "findings",
+        "traffic_refs"
+      ],
+      "properties": {
+        "mission_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "run_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "name": {"type": "string", "maxLength": 256},
+        "kind": {"enum": ["web_blackbox", "whitebox_audit", "binary_analysis"]},
+        "goal": {"type": "string", "maxLength": 4096},
+        "target": {"type": "string", "maxLength": 512},
+        "status": {"type": "string", "maxLength": 64},
+        "generated_at": {"type": "string", "format": "date-time"},
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["total_findings", "verified_count", "review_count", "refuted_count", "traffic_count"],
+          "properties": {
+            "total_findings": {"type": "integer", "minimum": 0},
+            "verified_count": {"type": "integer", "minimum": 0},
+            "review_count": {"type": "integer", "minimum": 0},
+            "refuted_count": {"type": "integer", "minimum": 0},
+            "traffic_count": {"type": "integer", "minimum": 0}
+          }
+        },
+        "assets": {"type": "array", "items": {"$ref": "#/$defs/asset"}},
+        "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
+        "traffic_refs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["flow_id", "method", "host", "path", "status_code", "artifact_hash", "redaction_state"],
+            "properties": {
+              "flow_id": {"type": "string"},
+              "method": {"type": "string"},
+              "host": {"type": "string"},
+              "path": {"type": "string"},
+              "status_code": {"type": "integer"},
+              "artifact_hash": {"$ref": "artifact.schema.json#/properties/artifact_hash"},
+              "redaction_state": {"enum": ["raw", "redacted"]}
+            }
+          }
+        }
+      }
+    },
+    "providerTestResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok", "health"],
+      "properties": {
+        "ok": {"type": "boolean"},
+        "health": {"enum": ["ok", "unverified", "degraded", "tripped", "no_key"]},
+        "latency_ms": {"type": "integer", "minimum": 0},
+        "error": {"type": "string", "maxLength": 1024}
+      }
+    },
+    "steerRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": {
+        "text": {"type": "string", "minLength": 1, "maxLength": 4096}
+      }
+    },
+    "actionResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok", "run_id", "action"],
+      "properties": {
+        "ok": {"type": "boolean"},
+        "run_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "action": {"enum": ["pause", "resume", "abort", "continue", "steer", "decision"]},
+        "status": {"type": "string", "maxLength": 64},
+        "approval": {"$ref": "#/$defs/approval"}
+      }
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["error"],
+      "properties": {
+        "error": {"type": "string", "minLength": 1, "maxLength": 2048}
+      }
+    },
+    "liveControlPlaneExample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "health",
+        "mission",
+        "events",
+        "graph",
+        "traffic",
+        "sessions",
+        "approvals",
+        "artifact_content",
+        "providers",
+        "provider_test",
+        "action_result",
+        "steer_request",
+        "approval_decision",
+        "create_mission",
+        "continue_mission",
+        "retry_mission",
+        "delete_mission",
+        "create_provider",
+        "update_provider",
+        "create_scope_rule",
+        "adjudicate_finding",
+        "mission_report"
+      ],
+      "properties": {
+        "health": {"$ref": "#/$defs/liveHealth"},
+        "mission": {"$ref": "#/$defs/mission"},
+        "events": {"type": "array", "items": {"$ref": "#/$defs/storageEvent"}, "minItems": 1},
+        "graph": {"$ref": "#/$defs/graph"},
+        "traffic": {"type": "array", "items": {"$ref": "#/$defs/trafficExchange"}},
+        "approvals": {"type": "array", "items": {"$ref": "#/$defs/approval"}},
+        "sessions": {"type": "array", "items": {"$ref": "#/$defs/session"}},
+        "artifact_content": {"$ref": "#/$defs/artifactContent"},
+        "providers": {"type": "array", "items": {"$ref": "#/$defs/provider"}},
+        "provider_test": {"$ref": "#/$defs/providerTestResult"},
+        "action_result": {"$ref": "#/$defs/actionResult"},
+        "steer_request": {"$ref": "#/$defs/steerRequest"},
+        "approval_decision": {"$ref": "#/$defs/approvalDecision"},
+        "create_mission": {"$ref": "#/$defs/createMissionRequest"},
+        "continue_mission": {"$ref": "#/$defs/continueMissionRequest"},
+        "retry_mission": {"$ref": "#/$defs/retryMissionRequest"},
+        "delete_mission": {"$ref": "#/$defs/deleteMissionResult"},
+        "create_provider": {"$ref": "#/$defs/createProviderRequest"},
+        "update_provider": {"$ref": "#/$defs/updateProviderRequest"},
+        "create_scope_rule": {"$ref": "#/$defs/createScopeRuleRequest"},
+        "adjudicate_finding": {"$ref": "#/$defs/adjudicateFindingRequest"},
+        "mission_report": {"$ref": "#/$defs/missionReport"},
+        "error": {"$ref": "#/$defs/error"}
       }
     }
   }

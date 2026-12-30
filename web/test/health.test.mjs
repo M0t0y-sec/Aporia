@@ -61,3 +61,42 @@ test('the deadline includes reading the response body', async () => {
   });
   expect((await probeControlPlane()).mode).toBe('fixture');
 });
+
+test('recognizes archive server mode:replay without falling back to fixture', async () => {
+  const archiveHealth = {
+    mode: 'replay',
+    data_source: 'benchmark_archive',
+    go_control_plane: 'online',
+    pi_bridge: 'offline',
+    sqlite_wal: 'offline',
+    docker_sandbox: 'offline',
+    api_base_url: '/api/v1',
+    last_checked: '2026-12-25T10:00:00.000Z',
+    run_count: 12,
+    trace_integrity: 'sha256',
+  };
+  globalThis.fetch = async () => Response.json(archiveHealth);
+  const result = await probeControlPlane();
+  expect(result.mode).toBe('replay');
+  expect(result.data_source).toBe('benchmark_archive');
+  expect(result.go_control_plane).toBe('online');
+  expect(result.run_count).toBe(12);
+  expect(result.trace_integrity).toBe('sha256');
+});
+
+test('rejects invalid replay metadata and unreachable server as fixture', async () => {
+  globalThis.fetch = async () => Response.json({
+    mode: 'replay',
+    go_control_plane: 'online',
+    pi_bridge: 'offline',
+    sqlite_wal: 'offline',
+    docker_sandbox: 'offline',
+    run_count: -1,
+  });
+  expect((await probeControlPlane()).mode).toBe('fixture');
+
+  globalThis.fetch = async () => { throw new Error('ECONNREFUSED'); };
+  const offline = await probeControlPlane();
+  expect(offline.mode).toBe('fixture');
+  expect(offline.data_source).toBe('local_fixture');
+});
